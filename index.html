@@ -362,13 +362,13 @@ async function startCam() {
 }
 
 const toJpeg = c => new Promise(r => c.toBlob(r, 'image/jpeg', .92));
-// 写真の名前：日付8桁_基地局名_区分_フリースペース_連番。空の項目は詰める。連番は同じ名前ごとに001から数える
+// 写真の名前：日付8桁_基地局名_区分_セクター_フリースペース_連番。空の項目は詰める。連番は同じ名前ごとに001から数える
 const SEQ = 'kanban-camera-seq';
 const clean = (t, n) => Array.from(t.replace(/[\\/:*?"<>|\u0000-\u001f\s]+/g, '-').replace(/^-|-$/g, '')).slice(0, n).join('');
 let seqMem = {};
 function photoName() {
   const a = dateParts();
-  const head = [a[0] + String(a[1]).padStart(2, '0') + String(a[2]).padStart(2, '0'), clean(st.site, 20), st.status, clean(st.free, 30)].filter(Boolean).join('_') + '_';
+  const head = [a[0] + String(a[1]).padStart(2, '0') + String(a[2]).padStart(2, '0'), clean(st.site, 20), st.status, st.sector, clean(st.free, 30)].filter(Boolean).join('_') + '_';
   try { seqMem = JSON.parse(localStorage.getItem(SEQ)) || seqMem; } catch (e) {}
   const n = (seqMem[head] || 0) + 1;
   delete seqMem[head];
