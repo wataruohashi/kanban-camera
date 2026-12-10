@@ -120,6 +120,7 @@ header:has(#fsBtn[hidden]) #motoSel{grid-column:1/3}
     <div class="acts"><button class="btn" id="motoDel" type="button">追加した元請名を削除</button></div>
     <label class="f"><span>1回の撮影で保存する写真</span><select id="fBoth"><option value="1">看板ありと看板なしの2枚</option><option value="">看板ありの1枚だけ</option></select></label>
     <p class="note" id="setNote" role="status">入力した内容は、次に開いたときも残ります。保存先はこのスマホの中だけです。</p>
+    <p class="note" id="offNote">圏外で開く準備：まだです。電波のある場所で開いてください。</p>
   </div>
 </dialog>
 
@@ -488,6 +489,12 @@ function ui(all = true) {
   }
   save();
   layout();
+}
+
+// 圏外でも開けるようにする（sw.js）
+if (navigator.serviceWorker) {
+  navigator.serviceWorker.register('sw.js', {updateViaCache: 'none'}).catch(() => {});
+  navigator.serviceWorker.ready.then(() => { $('offNote').textContent = '圏外で開く準備：できています。'; });
 }
 
 ui();
