@@ -237,8 +237,7 @@ function drawBoard(ctx, W, H) {
     ctx.fillStyle = '#fff';
     ctx.textAlign = 'center';
     ctx.fillText(fit(ctx, label, lw - p * 2, fs * .9, 700), x + lw / 2, cy);
-    ctx.textAlign = 'left';
-    ctx.fillText(fit(ctx, value, bw - lw - p * 2, fs, 600), x + lw + p, cy);
+    ctx.fillText(fit(ctx, value, bw - lw - p * 2, fs, 600), x + (lw + bw) / 2, cy);
   };
   cell('日付', dateText(), y + rh * .5);
   cell(st.siteT, st.site.trim(), y + rh * 1.5);
@@ -268,9 +267,9 @@ function drawBoard(ctx, W, H) {
     const max = Math.max(1, Math.floor(fh / (s * 1.25)));
     if (lines.length > max) { lines = lines.slice(0, max); lines[max - 1] = lines[max - 1].slice(0, -1) + '…'; }
     ctx.fillStyle = '#fff';
-    ctx.textAlign = 'left';
-    const top = yMid + p + s * .625;
-    lines.forEach((t, i) => ctx.fillText(t, x + p, top + i * s * 1.25));
+    ctx.textAlign = 'center';
+    const top = yMid + (mid - lines.length * s * 1.25) / 2 + s * .625;
+    lines.forEach((t, i) => ctx.fillText(t, x + bw / 2, top + i * s * 1.25));
   }
   ctx.strokeStyle = 'rgba(255,255,255,.9)';
   ctx.lineWidth = Math.max(1, bw * .006);
