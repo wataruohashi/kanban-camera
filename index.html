@@ -15,8 +15,10 @@
 *{box-sizing:border-box;margin:0;min-width:0}
 html,body{height:100%;background:#000;color:var(--ink);font:16px/1.5 system-ui,"Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif}
 body{display:flex;flex-direction:column;height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);overflow:hidden}
-header{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--bg)}
-header h1{font-size:17px;flex:1}
+header{display:grid;grid-template-columns:minmax(0,1fr) 92px auto;gap:6px;padding:6px 8px;background:var(--bg)}
+header h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+header select{width:100%;height:44px;border-radius:10px;background:#1c2620;color:var(--ink);border:1px solid #ffffff33;padding:0 6px}
+header .btn{padding:0 12px}
 button,select,input,textarea{font:inherit;font-size:16px}
 .btn{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid #ffffff33;background:#ffffff14;color:var(--ink);cursor:pointer}
 .btn:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,#shut:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
@@ -27,13 +29,13 @@ button,select,input,textarea{font:inherit;font-size:16px}
 #msg{position:absolute;inset:0;display:none;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:24px;gap:14px}
 #msg p{max-width:26em;color:#cfd6cf}
 #flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
-.proj{padding:8px 12px 0;background:var(--bg)}
-.proj select{width:100%;min-height:44px;border-radius:10px;background:#1c2620;color:var(--ink);border:1px solid #ffffff33;padding:0 10px}
-.bar{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px;padding:10px 12px 12px;background:var(--bg)}
-.bar .l,.bar .r{display:flex;gap:8px}.bar .r{justify-content:flex-end}
-.quick{display:grid;gap:8px;padding:8px 12px;background:var(--bg)}
-.quick select,.quick textarea{width:100%;height:48px;border-radius:10px;background:#1c2620;color:var(--ink);border:1px solid #ffffff33;padding:0 10px}
-.quick textarea{height:88px;padding:7px 10px;resize:none;line-height:1.5}
+#toast{position:absolute;left:50%;top:12px;transform:translateX(-50%);padding:8px 18px;border-radius:99px;background:#0e1411e6;color:#fff;font-weight:700;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.on{opacity:1}
+.bar{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;padding:6px 8px;background:var(--bg)}
+.bar .r{display:flex;gap:6px;justify-content:flex-end}
+.bar .btn{min-width:54px;min-height:52px;padding:0 6px;font-size:14px;line-height:1.35}
+#lastBtn{width:56px;height:56px;border-radius:10px;border:2px solid #fff;background:#222 center/cover;cursor:pointer;visibility:hidden}
+#lastBtn:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 #shut{width:72px;height:72px;border-radius:50%;border:5px solid #fff;background:#fff;box-shadow:inset 0 0 0 4px var(--bg);cursor:pointer}
 #shut:active{transform:scale(.94)}
 #shut:disabled{opacity:.4}
@@ -46,7 +48,8 @@ dialog .btn{color:var(--pink);border-color:var(--line);background:#fff}
 dialog .btn.pri{background:var(--acc);border:0}
 .f{display:grid;gap:4px}
 .f span{font-size:14px;font-weight:700}
-.f input,.f select,.add input{min-height:44px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:#fff;color:var(--pink);width:100%}
+.f input,.f select,.f textarea,.add input{min-height:44px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:#fff;color:var(--pink);width:100%}
+.f textarea{padding:8px 10px;resize:vertical}
 .add{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
 hr{border:0;border-top:1px solid #dde2dc;width:100%}
 .acts{display:flex;flex-wrap:wrap;gap:8px}
@@ -54,40 +57,32 @@ hr{border:0;border-top:1px solid #dde2dc;width:100%}
 #pvImg{width:100%;display:block;border-radius:8px;background:#000}
 /* スマホ横向き：左にカメラ、右に操作ボタン */
 @media(orientation:landscape) and (max-height:600px){
-body{display:grid;grid-template-columns:minmax(0,1fr) 180px 120px;grid-template-rows:auto minmax(0,1fr) auto;background:var(--bg);overflow-y:auto}
-#stage{grid-column:1;grid-row:1/4}
-.proj{grid-column:2;grid-row:1;padding:8px 0 0 12px}
-header{grid-column:3;grid-row:1;padding:8px 12px 0 8px}
-header h1{display:none}
-header .btn{flex:1;padding:0 4px}
-.quick,.bar{grid-column:2/4}
-.quick{grid-template-rows:auto minmax(56px,1fr)}
-.quick select{height:44px}
-.quick textarea{height:100%}
-.bar{padding:6px 12px;gap:6px}
-.bar .btn{padding:0 8px}
+body{display:grid;grid-template-columns:minmax(0,1fr) 216px;grid-template-rows:auto minmax(0,1fr);background:var(--bg)}
+#stage{grid-column:1;grid-row:1/3}
+header{grid-column:2;grid-row:1;grid-template-columns:minmax(0,1fr) auto}
+header #motoSel{grid-column:1/3}
+.bar{grid-column:2;grid-row:2}
+.bar .r{flex-direction:column;align-items:flex-end}
 #pvDlg{width:min(860px,94vw)}
 #pvDlg .db{grid-template-columns:minmax(0,1fr) 190px;grid-template-rows:auto 1fr;align-items:start}
 #pvImg{grid-row:1/3;max-height:calc(92dvh - 104px);object-fit:contain}
 #pvNote{overflow-wrap:anywhere}
 }
-@media(prefers-reduced-motion:reduce){#flash{transition:none}}
+@media(prefers-reduced-motion:reduce){#flash,#toast{transition:none}}
 </style>
 </head>
 <body>
 <header>
   <h1>看板カメラ</h1>
-  <button class="btn" id="setBtn" type="button">看板を編集</button>
-</header>
-<div class="proj"><select id="motoSel" aria-label="元請名を選ぶ"></select></div>
-<div class="quick">
+  <select id="motoSel" aria-label="元請名を選ぶ"></select>
   <select id="stSel" aria-label="検収・施工前などの区分"></select>
-  <textarea id="free" rows="3" aria-label="フリースペース" placeholder="フリースペース"></textarea>
-</div>
+  <button class="btn" id="setBtn" type="button">編集</button>
+</header>
 <div id="stage">
   <video id="vid" playsinline muted autoplay></video>
   <canvas id="ov"></canvas>
   <div id="flash"></div>
+  <div id="toast" role="status"></div>
   <div id="msg">
     <p id="msgText">カメラを起動しています…</p>
     <button class="btn pri" id="retryBtn" type="button">カメラを起動</button>
@@ -95,17 +90,17 @@ header .btn{flex:1;padding:0 4px}
   </div>
 </div>
 <div class="bar">
-  <div class="l"><button class="btn" id="cornerBtn" type="button" aria-label="看板の位置">位置 ↘</button></div>
+  <div class="l"><button id="lastBtn" type="button" aria-label="最後に撮った写真を見る"></button></div>
   <button id="shut" type="button" aria-label="撮影"></button>
-  <div class="r"><button class="btn" id="sizeBtn" type="button" aria-label="看板の大きさ">大きさ 中</button></div>
+  <div class="r"><button class="btn" id="cornerBtn" type="button" aria-label="看板の位置"></button><button class="btn" id="sizeBtn" type="button" aria-label="看板の大きさ"></button></div>
 </div>
 <input type="file" id="fileIn" accept="image/*" capture="environment" hidden>
 
 <dialog id="setDlg">
   <div class="dh"><h2>看板の内容</h2><button class="btn pri" id="setDone" type="button">完了</button></div>
   <div class="db">
-    <label class="f"><span>日付</span><input type="date" id="fDate"></label>
-    <p class="note">空欄なら撮影日が自動で入ります。</p>
+    <label class="f"><span>フリースペース</span><textarea id="free" rows="3"></textarea></label>
+    <label class="f"><span>日付（空欄なら撮影日）</span><input type="date" id="fDate"></label>
     <label class="f"><span>基地局名</span><input id="fSite" autocomplete="off"></label>
     <label class="f"><span>基地局管理番号</span><input id="fNo" autocomplete="off"></label>
     <label class="f"><span>元請名</span><select id="fMoto"></select></label>
@@ -116,10 +111,10 @@ header .btn{flex:1;padding:0 4px}
 </dialog>
 
 <dialog id="pvDlg">
-  <div class="dh"><h2>撮影した写真</h2><button class="btn" id="pvClose" type="button">撮り直す</button></div>
+  <div class="dh"><h2>最後に撮った写真</h2><button class="btn" id="pvClose" type="button">閉じる</button></div>
   <div class="db">
     <img id="pvImg" alt="撮影した写真">
-    <div class="acts"><button class="btn pri" id="pvSave" type="button">写真を保存</button></div>
+    <div class="acts"><button class="btn pri" id="pvSave" type="button">もう一度保存</button></div>
     <p class="note" id="pvNote"></p>
   </div>
 </dialog>
@@ -289,11 +284,12 @@ function finish(canvas, label) {
     const d = new Date(), z = n => String(n).padStart(2, '0');
     const name = `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}${label ? '_' + label.replace(/[\\/:*?"<>|\s]/g, '') : ''}.jpg`;
     pending = new File([b], name, {type: 'image/jpeg'});
-    if (pvUrl) URL.revokeObjectURL(pvUrl);
+    if (pvUrl) setTimeout(URL.revokeObjectURL, 60000, pvUrl);
     pvUrl = URL.createObjectURL(b);
     $('pvImg').src = pvUrl;
     $('pvNote').textContent = 'ファイル名：' + name;
-    $('pvDlg').showModal();
+    $('lastBtn').style.cssText = `visibility:visible;background-image:url(${pvUrl})`;
+    keep();
   }, 'image/jpeg', .92);
 }
 let pending = null, pvUrl = '';
@@ -330,23 +326,31 @@ $('fileIn').addEventListener('change', e => {
 });
 $('retryBtn').addEventListener('click', startCam);
 
-$('pvClose').addEventListener('click', () => $('pvDlg').close());
-$('pvSave').addEventListener('click', async () => {
+// iPhone は写真への自動保存ができないため、共有画面を開いて「画像を保存」を選んでもらう
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let toastT = 0;
+function toast(t) {
+  $('toast').textContent = t;
+  $('toast').classList.add('on');
+  clearTimeout(toastT);
+  toastT = setTimeout(() => $('toast').classList.remove('on'), 1800);
+}
+async function keep() {
   if (!pending) return;
-  try {
-    if (navigator.canShare && navigator.canShare({files: [pending]})) {
-      await navigator.share({files: [pending]});
-      $('pvDlg').close();
-      return;
-    }
-  } catch (e) {
-    if (e && e.name === 'AbortError') return;
+  if (IOS && navigator.canShare && navigator.canShare({files: [pending]})) {
+    try { await navigator.share({files: [pending]}); $('pvDlg').close(); }
+    catch (e) { if (!$('pvDlg').open) $('pvDlg').showModal(); }
+    return;
   }
   const a = document.createElement('a');
   a.href = pvUrl; a.download = pending.name;
   document.body.appendChild(a); a.click(); a.remove();
-  $('pvNote').textContent = '保存しました：' + pending.name;
-});
+  $('pvDlg').close();
+  toast('保存しました');
+}
+$('pvSave').addEventListener('click', keep);
+$('pvClose').addEventListener('click', () => $('pvDlg').close());
+$('lastBtn').addEventListener('click', () => $('pvDlg').showModal());
 
 $('cornerBtn').addEventListener('click', () => { st.corner = (st.corner + 1) % 4; ui(); });
 $('sizeBtn').addEventListener('click', () => { st.size = (st.size + 1) % 3; ui(); });
@@ -389,11 +393,11 @@ $('setBtn').addEventListener('click', () => { ui(); $('setDlg').showModal(); });
 $('setDone').addEventListener('click', () => $('setDlg').close());
 
 function ui(all = true) {
-  $('cornerBtn').textContent = '位置 ' + CORNERS[st.corner];
-  $('sizeBtn').textContent = '大きさ ' + SIZES[st.size];
+  $('cornerBtn').innerText = '位置\n' + CORNERS[st.corner];
+  $('sizeBtn').innerText = '大きさ\n' + SIZES[st.size];
   if (all) {
-    fill($('motoSel'), '元請名を選ぶ', motoList(), st.moto);
-    fill($('stSel'), '区分を選ぶ', STATUS, st.status);
+    fill($('motoSel'), '元請名', motoList(), st.moto);
+    fill($('stSel'), '区分', STATUS, st.status);
     fill($('fMoto'), '選択してください', motoList(), st.moto);
     $('free').value = st.free;
     $('fDate').value = dateSel;
