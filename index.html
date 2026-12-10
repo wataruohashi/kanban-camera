@@ -79,7 +79,7 @@ header .btn{flex:1;padding:0 4px}
   <h1>看板カメラ</h1>
   <button class="btn" id="setBtn" type="button">看板を編集</button>
 </header>
-<div class="proj"><select id="projSel" aria-label="基地局を選ぶ"></select></div>
+<div class="proj"><select id="motoSel" aria-label="元請名を選ぶ"></select></div>
 <div class="quick">
   <select id="stSel" aria-label="検収・施工前などの区分"></select>
   <textarea id="free" rows="3" aria-label="フリースペース" placeholder="フリースペース"></textarea>
@@ -111,12 +111,7 @@ header .btn{flex:1;padding:0 4px}
     <label class="f"><span>元請名</span><select id="fMoto"></select></label>
     <div class="add"><input id="motoNew" aria-label="追加する元請名" placeholder="一覧に追加する元請名" autocomplete="off"><button class="btn" id="motoAdd" type="button">追加</button></div>
     <div class="acts"><button class="btn" id="motoDel" type="button">追加した元請名を削除</button></div>
-    <hr>
-    <div class="acts">
-      <button class="btn" id="saveProj" type="button">この基地局を保存</button>
-      <button class="btn" id="delProj" type="button">選んでいる基地局を削除</button>
-    </div>
-    <p class="note" id="setNote" role="status">保存すると、撮影画面の一覧から基地局を切り替えられます。保存先はこのスマホの中だけです。</p>
+    <p class="note" id="setNote" role="status">入力した内容は、次に開いたときも残ります。保存先はこのスマホの中だけです。</p>
   </div>
 </dialog>
 
@@ -144,15 +139,10 @@ const MOTO = [
   '明成通信（株）'
 ];
 const motoList = () => [...MOTO, ...st.motos.filter(n => !MOTO.includes(n))]; // st.motos は各スマホで追加した分
-let st = {site: '', no: '', moto: '', status: '', free: '', corner: 3, size: 1, motos: [], presets: {}, cur: ''};
+let st = {site: '', no: '', moto: '', status: '', free: '', corner: 3, size: 1, motos: []};
 try {
   const s = JSON.parse(localStorage.getItem(KEY));
-  if (s && s.presets) st = {...st, ...s};
-  else {
-    // 前の版で保存した工事名を、基地局名として引き継ぐ
-    const o = JSON.parse(localStorage.getItem('kanban-camera-v1'));
-    if (o && o.presets) for (const n of Object.keys(o.presets)) st.presets[n] = {site: n, no: '', moto: ''};
-  }
+  if (s) st = {...st, ...s};
 } catch (e) {}
 let dateSel = ''; // 手入力の日付は保存しない（翌日以降に古い日付が残るのを防ぐ）
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
@@ -191,7 +181,7 @@ function wrap(ctx, text, maxW) {
 function drawBoard(ctx, W, H) {
   const bw = Math.min(Math.max(W, H) * [.28, .36, .46][st.size], W * .94, H * .9);
   const rh = bw * .105, sh = bw * .14, mid = bw * .32, bh = rh * 4 + sh + mid;
-  const lw = bw * .3, p = bw * .025, fs = rh * .52;
+  const lw = bw * .37, p = bw * .025, fs = rh * .52;
   const m = Math.min(W, H) * .025;
   const x = st.corner % 2 ? W - bw - m : m;
   const y = st.corner > 1 ? H - bh - m : m;
@@ -374,7 +364,7 @@ $('free').addEventListener('input', e => { st.free = e.target.value; ui(false); 
 $('fDate').addEventListener('input', e => { dateSel = e.target.value; ui(false); });
 $('fSite').addEventListener('input', e => { st.site = e.target.value; ui(false); });
 $('fNo').addEventListener('input', e => { st.no = e.target.value; ui(false); });
-$('fMoto').addEventListener('change', e => { st.moto = e.target.value; ui(false); });
+for (const id of ['motoSel', 'fMoto']) $(id).addEventListener('change', e => { st.moto = e.target.value; ui(); });
 
 $('motoAdd').addEventListener('click', () => {
   const n = $('motoNew').value.trim();
@@ -395,32 +385,6 @@ $('motoDel').addEventListener('click', () => {
   note('元請名「' + n + '」を一覧から削除しました。');
 });
 
-$('projSel').addEventListener('change', e => {
-  const q = st.presets[e.target.value];
-  st.cur = e.target.value;
-  if (q) {
-    // 前の現場の区分とメモが残らないように空に戻す
-    Object.assign(st, {site: q.site, no: q.no, moto: q.moto, status: '', free: ''});
-    if (q.moto && !motoList().includes(q.moto)) st.motos.push(q.moto);
-  }
-  ui();
-});
-$('saveProj').addEventListener('click', () => {
-  const n = st.site.trim();
-  if (!n) { note('「基地局名」を入れてから保存してください。'); return; }
-  st.presets[n] = {site: n, no: st.no.trim(), moto: st.moto};
-  st.cur = n;
-  ui();
-  note('「' + n + '」を保存しました。');
-});
-$('delProj').addEventListener('click', () => {
-  const n = st.cur;
-  if (!n || !st.presets[n]) { note('削除する基地局を、撮影画面の一覧で選んでください。'); return; }
-  delete st.presets[n]; st.cur = '';
-  ui();
-  note('「' + n + '」を一覧から削除しました。');
-});
-
 $('setBtn').addEventListener('click', () => { ui(); $('setDlg').showModal(); });
 $('setDone').addEventListener('click', () => $('setDlg').close());
 
@@ -428,7 +392,7 @@ function ui(all = true) {
   $('cornerBtn').textContent = '位置 ' + CORNERS[st.corner];
   $('sizeBtn').textContent = '大きさ ' + SIZES[st.size];
   if (all) {
-    fill($('projSel'), '基地局を選ぶ（保存した一覧）', Object.keys(st.presets).sort(), st.cur);
+    fill($('motoSel'), '元請名を選ぶ', motoList(), st.moto);
     fill($('stSel'), '区分を選ぶ', STATUS, st.status);
     fill($('fMoto'), '選択してください', motoList(), st.moto);
     $('free').value = st.free;
