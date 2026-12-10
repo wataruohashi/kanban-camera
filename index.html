@@ -47,11 +47,9 @@ button,select,input,textarea{font:inherit;font-size:16px}
 #toast.on{opacity:1}
 #stockBtn{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:1;white-space:nowrap;box-shadow:0 2px 8px #0008}
 #stockBtn:not([hidden])~#toast{top:64px}
-#wideBtn,#swapBtn{position:absolute;left:8px;min-width:58px;min-height:52px;padding:0 6px;font-size:14px;line-height:1.35;background:#0e1411cc}
-#wideBtn{top:50%;transform:translateY(-50%)}
-#swapBtn{top:8px}
+#swapBtn{position:absolute;left:8px;top:8px;min-width:58px;min-height:52px;padding:0 6px;font-size:14px;line-height:1.35;background:#0e1411cc}
 #wideBtn.on{background:var(--acc);color:#1b1b1b;font-weight:700}
-.lefty #wideBtn,.lefty #swapBtn{left:auto;right:8px}
+.lefty #lastBtn,.lefty #swapBtn{left:auto;right:8px}
 .bar{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;padding:6px 8px;background:var(--bg)}
 .bar .l,.bar .r{display:flex;gap:6px}
 .bar .r{justify-content:flex-end}
@@ -59,7 +57,7 @@ button,select,input,textarea{font:inherit;font-size:16px}
 .lefty .bar .l{order:3;justify-content:flex-end}
 .lefty .bar .r{order:-1;justify-content:flex-start}
 .bar .btn{min-width:54px;min-height:52px;padding:0 6px;font-size:14px;line-height:1.35}
-#lastBtn{width:56px;height:56px;border-radius:10px;border:2px solid #fff;background:#222 center/cover;cursor:pointer;visibility:hidden}
+#lastBtn{position:absolute;left:8px;top:50%;transform:translateY(-50%);width:56px;height:56px;border-radius:10px;border:2px solid #fff;background:#222 center/cover;cursor:pointer;visibility:hidden}
 #lastBtn:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 #shut{width:72px;height:72px;border-radius:50%;border:5px solid #fff;background:#fff;box-shadow:inset 0 0 0 4px var(--bg);cursor:pointer}
 #shut:active{transform:scale(.94)}
@@ -125,7 +123,7 @@ header:has(#fsBtn[hidden]) #motoSel{grid-column:1/3}
   <canvas id="ov"></canvas>
   <div id="flash"></div>
   <button class="btn" id="swapBtn" type="button" aria-label="操作ボタンの左右を入れ替える">⇄<br>左右</button>
-  <button class="btn" id="wideBtn" type="button" hidden></button>
+  <button id="lastBtn" type="button" aria-label="最後に撮った写真を見る"></button>
   <button class="btn pri" id="stockBtn" type="button" hidden></button>
   <div id="toast" role="status"></div>
   <div id="msg">
@@ -135,7 +133,7 @@ header:has(#fsBtn[hidden]) #motoSel{grid-column:1/3}
   </div>
 </div>
 <div class="bar">
-  <div class="l"><button id="lastBtn" type="button" aria-label="最後に撮った写真を見る"></button><button class="btn" id="zoomBtn" type="button" aria-label="ズーム"></button></div>
+  <div class="l"><button class="btn" id="wideBtn" type="button" hidden></button><button class="btn" id="zoomBtn" type="button" aria-label="ズーム"></button></div>
   <button id="shut" type="button" aria-label="撮影"></button>
   <div class="r"><button class="btn" id="cornerBtn" type="button" aria-label="看板の位置"></button><button class="btn" id="sizeBtn" type="button" aria-label="看板の大きさ"></button></div>
 </div>
