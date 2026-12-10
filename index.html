@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e1411">
+<title>看板カメラ</title>
+<style>
+/* VOICE: 現場で片手で使う道具。迷わない、大きいボタン
+   IDEA: 工事用の小黒板をカメラ画面の隅に置く
+   PICTURE: カメラ映像そのものと、右下の緑の黒板
+   COLOUR and TYPE: 黒地＋黒板グリーン＋安全標識の黄色 / システム日本語ゴシック
+   LAYOUT: 上に小さな見出し、中央にカメラ、下にシャッター */
+:root{--bg:#0e1411;--ink:#f3f5f2;--acc:#f2c230;--panel:#f7f8f5;--pink:#1a1f1c;--line:#c9d0c8}
+*{box-sizing:border-box;margin:0;min-width:0}
+html,body{height:100%;background:#000;color:var(--ink);font:16px/1.5 system-ui,"Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif}
+body{display:flex;flex-direction:column;height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);overflow:hidden}
+header{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--bg)}
+header h1{font-size:17px;flex:1}
+button,select,input,textarea{font:inherit;font-size:16px}
+.btn{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid #ffffff33;background:#ffffff14;color:var(--ink);cursor:pointer}
+.btn:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,#shut:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.btn.pri{background:var(--acc);color:#1b1b1b;border:0;font-weight:700}
+#stage{position:relative;flex:1;min-height:0;background:#000;overflow:hidden}
+#stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#ov{position:absolute;pointer-events:none}
+#msg{position:absolute;inset:0;display:none;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:24px;gap:14px}
+#msg p{max-width:26em;color:#cfd6cf}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
+.proj{padding:8px 12px 0;background:var(--bg)}
+.proj select{width:100%;min-height:44px;border-radius:10px;background:#1c2620;color:var(--ink);border:1px solid #ffffff33;padding:0 10px}
+.bar{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px;padding:10px 12px 12px;background:var(--bg)}
+.bar .l,.bar .r{display:flex;gap:8px}.bar .r{justify-content:flex-end}
+.quick{display:grid;gap:8px;padding:8px 12px;background:var(--bg)}
+.quick select,.quick textarea{width:100%;height:48px;border-radius:10px;background:#1c2620;color:var(--ink);border:1px solid #ffffff33;padding:0 10px}
+.quick textarea{height:88px;padding:7px 10px;resize:none;line-height:1.5}
+#shut{width:72px;height:72px;border-radius:50%;border:5px solid #fff;background:#fff;box-shadow:inset 0 0 0 4px var(--bg);cursor:pointer}
+#shut:active{transform:scale(.94)}
+#shut:disabled{opacity:.4}
+dialog{margin:auto;border:0;border-radius:16px;padding:0;width:min(560px,94vw);max-height:92dvh;background:var(--panel);color:var(--pink)}
+dialog::backdrop{background:#000b}
+.dh{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px;border-bottom:1px solid #dde2dc;position:sticky;top:0;background:var(--panel);z-index:1}
+.dh h2{font-size:18px}
+.db{padding:14px 16px 18px;display:grid;gap:10px}
+dialog .btn{color:var(--pink);border-color:var(--line);background:#fff}
+dialog .btn.pri{background:var(--acc);border:0}
+.f{display:grid;gap:4px}
+.f span{font-size:14px;font-weight:700}
+.f input,.f select,.add input{min-height:44px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:#fff;color:var(--pink);width:100%}
+.add{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+hr{border:0;border-top:1px solid #dde2dc;width:100%}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.note{font-size:13px;color:#5a645c}
+#pvImg{width:100%;display:block;border-radius:8px;background:#000}
+/* スマホ横向き：左にカメラ、右に操作ボタン */
+@media(orientation:landscape) and (max-height:600px){
+body{display:grid;grid-template-columns:minmax(0,1fr) 180px 120px;grid-template-rows:auto minmax(0,1fr) auto;background:var(--bg);overflow-y:auto}
+#stage{grid-column:1;grid-row:1/4}
+.proj{grid-column:2;grid-row:1;padding:8px 0 0 12px}
+header{grid-column:3;grid-row:1;padding:8px 12px 0 8px}
+header h1{display:none}
+header .btn{flex:1;padding:0 4px}
+.quick,.bar{grid-column:2/4}
+.quick{grid-template-rows:auto minmax(56px,1fr)}
+.quick select{height:44px}
+.quick textarea{height:100%}
+.bar{padding:6px 12px;gap:6px}
+.bar .btn{padding:0 8px}
+#pvDlg{width:min(860px,94vw)}
+#pvDlg .db{grid-template-columns:minmax(0,1fr) 190px;grid-template-rows:auto 1fr;align-items:start}
+#pvImg{grid-row:1/3;max-height:calc(92dvh - 104px);object-fit:contain}
+#pvNote{overflow-wrap:anywhere}
+}
+@media(prefers-reduced-motion:reduce){#flash{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>看板カメラ</h1>
+  <button class="btn" id="setBtn" type="button">看板を編集</button>
+</header>
+<div class="proj"><select id="projSel" aria-label="基地局を選ぶ"></select></div>
+<div class="quick">
+  <select id="stSel" aria-label="検収・施工前などの区分"></select>
+  <textarea id="free" rows="3" aria-label="フリースペース" placeholder="フリースペース"></textarea>
+</div>
+<div id="stage">
+  <video id="vid" playsinline muted autoplay></video>
+  <canvas id="ov"></canvas>
+  <div id="flash"></div>
+  <div id="msg">
+    <p id="msgText">カメラを起動しています…</p>
+    <button class="btn pri" id="retryBtn" type="button">カメラを起動</button>
+    <button class="btn" id="fileBtn" type="button">スマホのカメラで撮る</button>
+  </div>
+</div>
+<div class="bar">
+  <div class="l"><button class="btn" id="cornerBtn" type="button" aria-label="看板の位置">位置 ↘</button></div>
+  <button id="shut" type="button" aria-label="撮影"></button>
+  <div class="r"><button class="btn" id="sizeBtn" type="button" aria-label="看板の大きさ">大きさ 中</button></div>
+</div>
+<input type="file" id="fileIn" accept="image/*" capture="environment" hidden>
+
+<dialog id="setDlg">
+  <div class="dh"><h2>看板の内容</h2><button class="btn pri" id="setDone" type="button">完了</button></div>
+  <div class="db">
+    <label class="f"><span>日付</span><input type="date" id="fDate"></label>
+    <p class="note">空欄なら撮影日が自動で入ります。</p>
+    <label class="f"><span>基地局名</span><input id="fSite" autocomplete="off"></label>
+    <label class="f"><span>基地局管理番号</span><input id="fNo" autocomplete="off"></label>
+    <label class="f"><span>元請名</span><select id="fMoto"></select></label>
+    <div class="add"><input id="motoNew" aria-label="追加する元請名" placeholder="一覧に追加する元請名" autocomplete="off"><button class="btn" id="motoAdd" type="button">追加</button></div>
+    <div class="acts"><button class="btn" id="motoDel" type="button">追加した元請名を削除</button></div>
+    <hr>
+    <div class="acts">
+      <button class="btn" id="saveProj" type="button">この基地局を保存</button>
+      <button class="btn" id="delProj" type="button">選んでいる基地局を削除</button>
+    </div>
+    <p class="note" id="setNote" role="status">保存すると、撮影画面の一覧から基地局を切り替えられます。保存先はこのスマホの中だけです。</p>
+  </div>
+</dialog>
+
+<dialog id="pvDlg">
+  <div class="dh"><h2>撮影した写真</h2><button class="btn" id="pvClose" type="button">撮り直す</button></div>
+  <div class="db">
+    <img id="pvImg" alt="撮影した写真">
+    <div class="acts"><button class="btn pri" id="pvSave" type="button">写真を保存</button></div>
+    <p class="note" id="pvNote"></p>
+  </div>
+</dialog>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const KEY = 'kanban-camera-v2';
+const STATUS = ['検収', '施工前', '施工中', '施工後', '撤去品'];
+const MOTO = [
+  '（株）メディアテック一心',
+  'サンワコムシスエンジニアリング（株）',
+  'ＮＤＳ（株）',
+  '（株）ＪＴＥ',
+  'ＪＲ西日本電気システム（株）',
+  'パナソニック マーケティング ジャパン（株）',
+  '明成通信（株）'
+];
+const motoList = () => [...MOTO, ...st.motos.filter(n => !MOTO.includes(n))]; // st.motos は各スマホで追加した分
+let st = {site: '', no: '', moto: '', status: '', free: '', corner: 3, size: 1, motos: [], presets: {}, cur: ''};
+try {
+  const s = JSON.parse(localStorage.getItem(KEY));
+  if (s && s.presets) st = {...st, ...s};
+  else {
+    // 前の版で保存した工事名を、基地局名として引き継ぐ
+    const o = JSON.parse(localStorage.getItem('kanban-camera-v1'));
+    if (o && o.presets) for (const n of Object.keys(o.presets)) st.presets[n] = {site: n, no: '', moto: ''};
+  }
+} catch (e) {}
+let dateSel = ''; // 手入力の日付は保存しない（翌日以降に古い日付が残るのを防ぐ）
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
+
+const vid = $('vid'), ov = $('ov'), stage = $('stage');
+const CORNERS = ['↖', '↗', '↙', '↘'], SIZES = ['小', '中', '大'];
+const FONT = '"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo",sans-serif';
+
+const dateText = () => {
+  const d = new Date(), a = dateSel ? dateSel.split('-').map(Number) : [d.getFullYear(), d.getMonth() + 1, d.getDate()];
+  return `${a[0]}年${a[1]}月${a[2]}日`;
+};
+
+function fit(ctx, text, maxW, fs, weight) {
+  let s = fs;
+  ctx.font = `${weight} ${s}px ${FONT}`;
+  while (ctx.measureText(text).width > maxW && s > fs * .55) { s -= fs * .04; ctx.font = `${weight} ${s}px ${FONT}`; }
+  if (ctx.measureText(text).width <= maxW) return text;
+  let t = text;
+  while (t.length > 1 && ctx.measureText(t + '…').width > maxW) t = t.slice(0, -1);
+  return t + '…';
+}
+
+function wrap(ctx, text, maxW) {
+  const out = [];
+  for (const para of text.split('\n')) {
+    let line = '';
+    for (const ch of para) {
+      if (line && ctx.measureText(line + ch).width > maxW) { out.push(line); line = ch; } else line += ch;
+    }
+    out.push(line);
+  }
+  return out;
+}
+
+function drawBoard(ctx, W, H) {
+  const bw = Math.min(Math.max(W, H) * [.28, .36, .46][st.size], W * .94, H * .9);
+  const rh = bw * .105, sh = bw * .14, mid = bw * .32, bh = rh * 4 + sh + mid;
+  const lw = bw * .3, p = bw * .025, fs = rh * .52;
+  const m = Math.min(W, H) * .025;
+  const x = st.corner % 2 ? W - bw - m : m;
+  const y = st.corner > 1 ? H - bh - m : m;
+  const ySt = y + rh * 3, yMid = ySt + sh, yEnd = yMid + mid;
+  ctx.save();
+  ctx.fillStyle = '#1f4a37';
+  ctx.fillRect(x, y, bw, bh);
+  ctx.textBaseline = 'middle';
+  const cell = (label, value, cy) => {
+    ctx.fillStyle = '#fff';
+    ctx.textAlign = 'center';
+    ctx.fillText(fit(ctx, label, lw - p * 2, fs * .9, 700), x + lw / 2, cy);
+    ctx.textAlign = 'left';
+    ctx.fillText(fit(ctx, value, bw - lw - p * 2, fs, 600), x + lw + p, cy);
+  };
+  cell('日付', dateText(), y + rh * .5);
+  cell('基地局名', st.site.trim(), y + rh * 1.5);
+  cell('基地局管理番号', st.no.trim(), y + rh * 2.5);
+  if (st.moto) {
+    ctx.fillStyle = '#fff';
+    ctx.textAlign = 'center';
+    ctx.fillText(fit(ctx, st.moto, bw - p * 2, fs * 1.1, 700), x + bw / 2, yEnd + rh * .5);
+  }
+  if (st.status) {
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(x, ySt, bw, sh);
+    ctx.fillStyle = '#12352a';
+    ctx.textAlign = 'center';
+    ctx.fillText(fit(ctx, st.status, bw - p * 2, sh * .66, 800), x + bw / 2, ySt + sh / 2);
+  }
+  const free = st.free.trim();
+  if (free) {
+    const fw = bw - p * 2, fh = mid - p * 2;
+    let s = fs * 1.25, lines;
+    for (;;) {
+      ctx.font = `600 ${s}px ${FONT}`;
+      lines = wrap(ctx, free, fw);
+      if (lines.length * s * 1.25 <= fh || s <= fs * .62) break;
+      s -= fs * .04;
+    }
+    const max = Math.max(1, Math.floor(fh / (s * 1.25)));
+    if (lines.length > max) { lines = lines.slice(0, max); lines[max - 1] = lines[max - 1].slice(0, -1) + '…'; }
+    ctx.fillStyle = '#fff';
+    ctx.textAlign = 'left';
+    const top = yMid + p + s * .625;
+    lines.forEach((t, i) => ctx.fillText(t, x + p, top + i * s * 1.25));
+  }
+  ctx.strokeStyle = 'rgba(255,255,255,.9)';
+  ctx.lineWidth = Math.max(1, bw * .006);
+  ctx.strokeRect(x, y, bw, bh);
+  ctx.beginPath();
+  for (const ly of [y + rh, y + rh * 2, ySt, yMid, yEnd]) { ctx.moveTo(x, ly); ctx.lineTo(x + bw, ly); }
+  ctx.moveTo(x + lw, y); ctx.lineTo(x + lw, ySt);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function layout() {
+  const vw = vid.videoWidth, vh = vid.videoHeight;
+  if (!vw) { ov.style.display = 'none'; return; }
+  const r = stage.getBoundingClientRect();
+  const s = Math.min(r.width / vw, r.height / vh);
+  const w = vw * s, h = vh * s;
+  Object.assign(ov.style, {display: 'block', left: (r.width - w) / 2 + 'px', top: (r.height - h) / 2 + 'px', width: w + 'px', height: h + 'px'});
+  if (ov.width !== vw || ov.height !== vh) { ov.width = vw; ov.height = vh; }
+  const ctx = ov.getContext('2d');
+  ctx.clearRect(0, 0, vw, vh);
+  drawBoard(ctx, vw, vh);
+}
+const ro = new ResizeObserver(layout);
+ro.observe(stage);
+vid.addEventListener('loadedmetadata', layout);
+vid.addEventListener('resize', layout);
+setInterval(layout, 60000);
+// 端末を回した直後は映像の縦横が遅れて切り替わるため、少し待って合わせ直す
+const turned = () => [100, 400, 1000].forEach(t => setTimeout(layout, t));
+window.addEventListener('orientationchange', turned);
+window.addEventListener('resize', turned);
+
+function showMsg(text, retry) {
+  $('msg').style.display = text ? 'flex' : 'none';
+  $('msgText').textContent = text || '';
+  $('retryBtn').style.display = retry ? '' : 'none';
+}
+
+async function startCam() {
+  showMsg('カメラを起動しています…', false);
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    showMsg('このブラウザでは画面の中でカメラを使えません。「スマホのカメラで撮る」から撮影すると、看板を自動で入れます。', false);
+    return;
+  }
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({audio: false, video: {facingMode: {ideal: 'environment'}, width: {ideal: 1920}, height: {ideal: 1440}}});
+    vid.srcObject = s;
+    await vid.play().catch(() => {});
+    showMsg('', false);
+  } catch (e) {
+    showMsg('カメラを使えませんでした。ブラウザでカメラの使用を許可してから、もう一度お試しください。', true);
+  }
+}
+
+function finish(canvas, label) {
+  canvas.toBlob(b => {
+    if (!b) return;
+    const d = new Date(), z = n => String(n).padStart(2, '0');
+    const name = `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}${label ? '_' + label.replace(/[\\/:*?"<>|\s]/g, '') : ''}.jpg`;
+    pending = new File([b], name, {type: 'image/jpeg'});
+    if (pvUrl) URL.revokeObjectURL(pvUrl);
+    pvUrl = URL.createObjectURL(b);
+    $('pvImg').src = pvUrl;
+    $('pvNote').textContent = 'ファイル名：' + name;
+    $('pvDlg').showModal();
+  }, 'image/jpeg', .92);
+}
+let pending = null, pvUrl = '';
+const label = () => [st.site.trim().slice(0, 20), st.status].filter(Boolean).join('_');
+
+$('shut').addEventListener('click', () => {
+  const vw = vid.videoWidth, vh = vid.videoHeight;
+  if (!vw) { $('fileIn').click(); return; }
+  const c = document.createElement('canvas');
+  c.width = vw; c.height = vh;
+  const ctx = c.getContext('2d');
+  ctx.drawImage(vid, 0, 0, vw, vh);
+  drawBoard(ctx, vw, vh);
+  const f = $('flash'); f.style.opacity = '.8'; setTimeout(() => f.style.opacity = '0', 80);
+  finish(c, label());
+});
+
+$('fileBtn').addEventListener('click', () => $('fileIn').click());
+$('fileIn').addEventListener('change', e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const img = new Image();
+  img.onload = () => {
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    drawBoard(ctx, c.width, c.height);
+    URL.revokeObjectURL(img.src);
+    finish(c, label());
+  };
+  img.src = URL.createObjectURL(file);
+  e.target.value = '';
+});
+$('retryBtn').addEventListener('click', startCam);
+
+$('pvClose').addEventListener('click', () => $('pvDlg').close());
+$('pvSave').addEventListener('click', async () => {
+  if (!pending) return;
+  try {
+    if (navigator.canShare && navigator.canShare({files: [pending]})) {
+      await navigator.share({files: [pending]});
+      $('pvDlg').close();
+      return;
+    }
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+  }
+  const a = document.createElement('a');
+  a.href = pvUrl; a.download = pending.name;
+  document.body.appendChild(a); a.click(); a.remove();
+  $('pvNote').textContent = '保存しました：' + pending.name;
+});
+
+$('cornerBtn').addEventListener('click', () => { st.corner = (st.corner + 1) % 4; ui(); });
+$('sizeBtn').addEventListener('click', () => { st.size = (st.size + 1) % 3; ui(); });
+
+const fill = (sel, first, list, val) => {
+  sel.textContent = '';
+  sel.add(new Option(first, ''));
+  list.forEach(n => sel.add(new Option(n, n)));
+  sel.value = list.includes(val) ? val : '';
+};
+const note = t => { $('setNote').textContent = t; };
+
+$('stSel').addEventListener('change', e => { st.status = e.target.value; ui(); });
+$('free').addEventListener('input', e => { st.free = e.target.value; ui(false); });
+$('fDate').addEventListener('input', e => { dateSel = e.target.value; ui(false); });
+$('fSite').addEventListener('input', e => { st.site = e.target.value; ui(false); });
+$('fNo').addEventListener('input', e => { st.no = e.target.value; ui(false); });
+$('fMoto').addEventListener('change', e => { st.moto = e.target.value; ui(false); });
+
+$('motoAdd').addEventListener('click', () => {
+  const n = $('motoNew').value.trim();
+  if (!n) { note('追加する元請名を入れてください。'); return; }
+  if (!motoList().includes(n)) st.motos.push(n);
+  st.moto = n;
+  $('motoNew').value = '';
+  ui();
+  note('元請名「' + n + '」を一覧に追加しました。');
+});
+$('motoDel').addEventListener('click', () => {
+  const n = st.moto;
+  if (!n) { note('削除する元請名を選んでください。'); return; }
+  if (MOTO.includes(n)) { note('最初から入っている元請名は削除できません。'); return; }
+  st.motos = st.motos.filter(v => v !== n);
+  st.moto = '';
+  ui();
+  note('元請名「' + n + '」を一覧から削除しました。');
+});
+
+$('projSel').addEventListener('change', e => {
+  const q = st.presets[e.target.value];
+  st.cur = e.target.value;
+  if (q) {
+    // 前の現場の区分とメモが残らないように空に戻す
+    Object.assign(st, {site: q.site, no: q.no, moto: q.moto, status: '', free: ''});
+    if (q.moto && !motoList().includes(q.moto)) st.motos.push(q.moto);
+  }
+  ui();
+});
+$('saveProj').addEventListener('click', () => {
+  const n = st.site.trim();
+  if (!n) { note('「基地局名」を入れてから保存してください。'); return; }
+  st.presets[n] = {site: n, no: st.no.trim(), moto: st.moto};
+  st.cur = n;
+  ui();
+  note('「' + n + '」を保存しました。');
+});
+$('delProj').addEventListener('click', () => {
+  const n = st.cur;
+  if (!n || !st.presets[n]) { note('削除する基地局を、撮影画面の一覧で選んでください。'); return; }
+  delete st.presets[n]; st.cur = '';
+  ui();
+  note('「' + n + '」を一覧から削除しました。');
+});
+
+$('setBtn').addEventListener('click', () => { ui(); $('setDlg').showModal(); });
+$('setDone').addEventListener('click', () => $('setDlg').close());
+
+function ui(all = true) {
+  $('cornerBtn').textContent = '位置 ' + CORNERS[st.corner];
+  $('sizeBtn').textContent = '大きさ ' + SIZES[st.size];
+  if (all) {
+    fill($('projSel'), '基地局を選ぶ（保存した一覧）', Object.keys(st.presets).sort(), st.cur);
+    fill($('stSel'), '区分を選ぶ', STATUS, st.status);
+    fill($('fMoto'), '選択してください', motoList(), st.moto);
+    $('free').value = st.free;
+    $('fDate').value = dateSel;
+    $('fSite').value = st.site;
+    $('fNo').value = st.no;
+  }
+  save();
+  layout();
+}
+
+ui();
+startCam();
+}
+</script>
+</body>
+</html>
