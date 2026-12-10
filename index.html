@@ -66,6 +66,7 @@ dialog .btn.pri{background:var(--acc);border:0}
 .f{display:grid;gap:4px}
 .f span{font-size:14px;font-weight:700}
 .f input,.f select,.f textarea,.add input{min-height:44px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:#fff;color:var(--pink);width:100%}
+.f .ttl{width:auto;justify-self:start;font-weight:700;background:#eef1ec}
 .f textarea{padding:8px 10px;resize:vertical}
 .add{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
 hr{border:0;border-top:1px solid #dde2dc;width:100%}
@@ -131,8 +132,8 @@ header:has(#fsBtn[hidden]) #motoSel{grid-column:1/3}
     <label class="f"><span>セクター</span><select id="fSec"></select></label>
     <label class="f"><span>フリースペース</span><textarea id="free" rows="3"></textarea></label>
     <label class="f"><span>日付（空欄なら撮影日）</span><input type="date" id="fDate"></label>
-    <label class="f"><span>基地局名</span><input id="fSite" autocomplete="off"></label>
-    <label class="f"><span>基地局管理番号</span><input id="fNo" autocomplete="off"></label>
+    <div class="f"><select class="ttl" id="fSiteT" aria-label="見出しを選ぶ（基地局名・物件名）"><option>基地局名</option><option>物件名</option></select><input id="fSite" aria-label="基地局名" autocomplete="off"></div>
+    <div class="f"><select class="ttl" id="fNoT" aria-label="見出しを選ぶ（基地局管理番号・工事ID）"><option>基地局管理番号</option><option>工事ID</option></select><input id="fNo" aria-label="基地局管理番号" autocomplete="off"></div>
     <label class="f"><span>元請名</span><select id="fMoto"></select></label>
     <div class="add"><input id="motoNew" aria-label="追加する元請名" placeholder="一覧に追加する元請名" autocomplete="off"><button class="btn" id="motoAdd" type="button">追加</button></div>
     <div class="acts"><button class="btn" id="motoDel" type="button">追加した元請名を削除</button></div>
@@ -176,7 +177,7 @@ const MOTO = [
   '明成通信（株）'
 ];
 const motoList = () => [...MOTO, ...st.motos.filter(n => !MOTO.includes(n))]; // st.motos は各スマホで追加した分
-let st = {site: '', sector: '', no: '', moto: '', status: '', free: '', corner: 3, size: 1, motos: [], both: true};
+let st = {siteT: '基地局名', noT: '基地局管理番号', site: '', sector: '', no: '', moto: '', status: '', free: '', corner: 3, size: 1, motos: [], both: true};
 try {
   const s = JSON.parse(localStorage.getItem(KEY));
   if (s) st = {...st, ...s};
@@ -240,8 +241,8 @@ function drawBoard(ctx, W, H) {
     ctx.fillText(fit(ctx, value, bw - lw - p * 2, fs, 600), x + lw + p, cy);
   };
   cell('日付', dateText(), y + rh * .5);
-  cell('基地局名', st.site.trim(), y + rh * 1.5);
-  cell('基地局管理番号', st.no.trim(), y + rh * 2.5);
+  cell(st.siteT, st.site.trim(), y + rh * 1.5);
+  cell(st.noT, st.no.trim(), y + rh * 2.5);
   if (st.moto) {
     ctx.fillStyle = '#fff';
     ctx.textAlign = 'center';
@@ -571,6 +572,8 @@ $('stSel').addEventListener('change', e => { st.status = e.target.value; ui(); }
 for (const [id, other] of [['free', 'freeQ'], ['freeQ', 'free']]) $(id).addEventListener('input', e => { st.free = $(other).value = e.target.value; ui(false); });
 for (const id of ['secQ', 'fSec']) $(id).addEventListener('change', e => { st.sector = e.target.value; ui(); });
 $('fDate').addEventListener('input', e => { dateSel = e.target.value; ui(false); });
+// 看板の見出し（基地局名／物件名、基地局管理番号／工事ID）
+for (const [id, k] of [['fSiteT', 'siteT'], ['fNoT', 'noT']]) $(id).addEventListener('change', e => { st[k] = e.target.value; ui(); });
 $('fSite').addEventListener('input', e => { st.site = e.target.value; ui(false); });
 $('fNo').addEventListener('input', e => { st.no = e.target.value; ui(false); });
 for (const id of ['motoSel', 'fMoto']) $(id).addEventListener('change', e => { st.moto = e.target.value; ui(); });
@@ -645,6 +648,7 @@ function ui(all = true) {
     fill($('secQ'), 'セクター', SECTOR, st.sector);
     fill($('fSec'), '選択してください', SECTOR, st.sector);
     $('fDate').value = dateSel;
+    for (const [id, k] of [['fSite', 'siteT'], ['fNo', 'noT']]) { $(id + 'T').value = st[k]; $(id).setAttribute('aria-label', st[k]); }
     $('fSite').value = st.site;
     $('fNo').value = st.no;
     $('fBoth').value = st.both ? '1' : '';
