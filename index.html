@@ -23,7 +23,7 @@ button,select,input,textarea{font:inherit;font-size:16px}
 .btn{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid #ffffff33;background:#ffffff14;color:var(--ink);cursor:pointer}
 .btn:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,#shut:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .btn.pri{background:var(--acc);color:#1b1b1b;border:0;font-weight:700}
-#stage{position:relative;flex:1;min-height:0;background:#000;overflow:hidden}
+#stage{position:relative;flex:1;min-height:0;background:#000;overflow:hidden;touch-action:none}
 #stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 #ov{position:absolute;pointer-events:none}
 #msg{position:absolute;inset:0;display:none;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:24px;gap:14px}
@@ -32,7 +32,8 @@ button,select,input,textarea{font:inherit;font-size:16px}
 #toast{position:absolute;left:50%;top:12px;transform:translateX(-50%);padding:8px 18px;border-radius:99px;background:#0e1411e6;color:#fff;font-weight:700;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.on{opacity:1}
 .bar{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;padding:6px 8px;background:var(--bg)}
-.bar .r{display:flex;gap:6px;justify-content:flex-end}
+.bar .l,.bar .r{display:flex;gap:6px}
+.bar .r{justify-content:flex-end}
 .bar .btn{min-width:54px;min-height:52px;padding:0 6px;font-size:14px;line-height:1.35}
 #lastBtn{width:56px;height:56px;border-radius:10px;border:2px solid #fff;background:#222 center/cover;cursor:pointer;visibility:hidden}
 #lastBtn:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
@@ -62,7 +63,8 @@ body{display:grid;grid-template-columns:minmax(0,1fr) 216px;grid-template-rows:a
 header{grid-column:2;grid-row:1;grid-template-columns:minmax(0,1fr) auto}
 header #motoSel{grid-column:1/3}
 .bar{grid-column:2;grid-row:2}
-.bar .r{flex-direction:column;align-items:flex-end}
+.bar .l,.bar .r{flex-direction:column}
+.bar .r{align-items:flex-end}
 #pvDlg{width:min(860px,94vw)}
 #pvDlg .db{grid-template-columns:minmax(0,1fr) 190px;grid-template-rows:auto 1fr;align-items:start}
 #pvImg{grid-row:1/3;max-height:calc(92dvh - 104px);object-fit:contain}
@@ -90,7 +92,7 @@ header #motoSel{grid-column:1/3}
   </div>
 </div>
 <div class="bar">
-  <div class="l"><button id="lastBtn" type="button" aria-label="最後に撮った写真を見る"></button></div>
+  <div class="l"><button id="lastBtn" type="button" aria-label="最後に撮った写真を見る"></button><button class="btn" id="zoomBtn" type="button" aria-label="ズーム"></button></div>
   <button id="shut" type="button" aria-label="撮影"></button>
   <div class="r"><button class="btn" id="cornerBtn" type="button" aria-label="看板の位置"></button><button class="btn" id="sizeBtn" type="button" aria-label="看板の大きさ"></button></div>
 </div>
@@ -234,12 +236,62 @@ function drawBoard(ctx, W, H) {
   ctx.restore();
 }
 
+// ズーム：カメラ本体の倍率(hw)を優先し、足りない分だけ映像の中央を切り出す
+let zoom = 1, hw = 1, hwMin = 1, hwMax = 1, track = null, zooming = false;
+const ZMAX = 8, crop = () => Math.max(1, zoom / hw);
+function readTrack() {
+  track = vid.srcObject.getVideoTracks()[0];
+  const c = track.getCapabilities ? track.getCapabilities().zoom : null;
+  [hwMin, hwMax] = c && c.min <= 1 && c.max > 1 ? [c.min, c.max] : [1, 1];
+  zoom = hw = 1;
+  setZoom(1);
+}
+async function setZoom(z) {
+  zoom = Math.min(ZMAX, Math.max(hwMin, z));
+  $('zoomBtn').innerText = 'ズーム\n' + zoom.toFixed(1) + '×';
+  layout();
+  if (hwMax === 1 || zooming) return;
+  zooming = true;
+  let want;
+  do {
+    want = Math.min(hwMax, zoom);
+    try {
+      await track.applyConstraints({...CAM, advanced: [{zoom: want}]});
+      hw = track.getSettings().zoom || want;
+    } catch (e) { hwMin = hwMax = hw = 1; zoom = Math.max(1, zoom); break; }
+  } while (want !== Math.min(hwMax, zoom));
+  zooming = false;
+  $('zoomBtn').innerText = 'ズーム\n' + zoom.toFixed(1) + '×';
+  layout();
+}
+$('zoomBtn').addEventListener('click', () => {
+  const steps = [...(hwMin < .95 ? [hwMin] : []), 1, 2, 3, 5];
+  setZoom(steps.find(s => s > zoom + .05) || steps[0]);
+});
+// 2本指で広げる・つまむ
+const pts = new Map();
+let pinch = null;
+const gap = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
+stage.addEventListener('pointerdown', e => {
+  if (e.target.closest('button')) return;
+  pts.set(e.pointerId, {x: e.clientX, y: e.clientY});
+  pinch = pts.size === 2 ? {d: gap(), z: zoom} : null;
+});
+stage.addEventListener('pointermove', e => {
+  if (!pts.has(e.pointerId)) return;
+  pts.set(e.pointerId, {x: e.clientX, y: e.clientY});
+  if (pinch) setZoom(pinch.z * gap() / pinch.d);
+});
+for (const t of ['pointerup', 'pointercancel', 'pointerleave']) stage.addEventListener(t, e => { pts.delete(e.pointerId); pinch = null; });
+
 function layout() {
   const vw = vid.videoWidth, vh = vid.videoHeight;
   if (!vw) { ov.style.display = 'none'; return; }
   const r = stage.getBoundingClientRect();
   const s = Math.min(r.width / vw, r.height / vh);
-  const w = vw * s, h = vh * s;
+  const w = vw * s, h = vh * s, k = crop();
+  vid.style.transform = `scale(${k})`;
+  vid.style.clipPath = `inset(${(r.height - h / k) / 2}px ${(r.width - w / k) / 2}px)`;
   Object.assign(ov.style, {display: 'block', left: (r.width - w) / 2 + 'px', top: (r.height - h) / 2 + 'px', width: w + 'px', height: h + 'px'});
   if (ov.width !== vw || ov.height !== vh) { ov.width = vw; ov.height = vh; }
   const ctx = ov.getContext('2d');
@@ -262,6 +314,7 @@ function showMsg(text, retry) {
   $('retryBtn').style.display = retry ? '' : 'none';
 }
 
+const CAM = {facingMode: {ideal: 'environment'}, width: {ideal: 1920}, height: {ideal: 1440}};
 async function startCam() {
   showMsg('カメラを起動しています…', false);
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -269,9 +322,10 @@ async function startCam() {
     return;
   }
   try {
-    const s = await navigator.mediaDevices.getUserMedia({audio: false, video: {facingMode: {ideal: 'environment'}, width: {ideal: 1920}, height: {ideal: 1440}}});
+    const s = await navigator.mediaDevices.getUserMedia({audio: false, video: CAM});
     vid.srcObject = s;
     await vid.play().catch(() => {});
+    readTrack();
     showMsg('', false);
   } catch (e) {
     showMsg('カメラを使えませんでした。ブラウザでカメラの使用を許可してから、もう一度お試しください。', true);
@@ -301,7 +355,8 @@ $('shut').addEventListener('click', () => {
   const c = document.createElement('canvas');
   c.width = vw; c.height = vh;
   const ctx = c.getContext('2d');
-  ctx.drawImage(vid, 0, 0, vw, vh);
+  const k = crop(), sw = vw / k, sh = vh / k;
+  ctx.drawImage(vid, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, vw, vh);
   drawBoard(ctx, vw, vh);
   const f = $('flash'); f.style.opacity = '.8'; setTimeout(() => f.style.opacity = '0', 80);
   finish(c, label());
@@ -409,6 +464,7 @@ function ui(all = true) {
 }
 
 ui();
+setZoom(1);
 startCam();
 }
 </script>
