@@ -37,9 +37,10 @@ button,select,input,textarea{font:inherit;font-size:16px}
 #msg p{max-width:26em;color:#cfd6cf}
 #flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
 /* 撮影画面のフリースペース欄：カメラを小さくせずに置ける高さがあるときだけ出す（打ち込み中は消さない） */
-.quick{display:none;padding:0 8px 6px;background:var(--bg)}
-.quick:focus-within{display:block}
-@media(min-height:780px),(orientation:landscape) and (min-height:330px){.quick{display:block}}
+.quick{display:none;flex-direction:column;gap:6px;padding:0 8px 6px;background:var(--bg)}
+.quick:focus-within{display:flex}
+@media(min-height:830px),(orientation:landscape) and (min-height:345px){.quick{display:flex}}
+.quick select{flex:none;width:100%;height:44px;border-radius:10px;background:#1c2620;color:var(--ink);border:1px solid #ffffff33;padding:0 6px}
 .quick textarea{display:block;width:100%;height:86px;padding:7px 10px;border-radius:10px;border:1px solid #ffffff33;background:#1c2620;color:var(--ink);line-height:1.4;resize:none}
 .quick textarea::placeholder{color:#a9b5ac}
 #toast{position:absolute;left:50%;top:12px;transform:translateX(-50%);padding:8px 18px;border-radius:99px;background:#0e1411e6;color:#fff;font-weight:700;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .2s}
@@ -74,7 +75,7 @@ hr{border:0;border-top:1px solid #dde2dc;width:100%}
 body{display:grid;grid-template-columns:minmax(0,1fr) 216px;grid-template-rows:auto minmax(0,1fr) auto;background:var(--bg)}
 #stage{grid-column:1;grid-row:1/4}
 .quick{grid-column:2;grid-row:2}
-.quick textarea{height:100%;min-height:60px}
+.quick textarea{flex:1;height:auto;min-height:48px}
 header{grid-column:2;grid-row:1;grid-template-columns:minmax(0,1fr) auto}
 header #motoSel{order:-2}
 header #fsBtn{order:-1}
@@ -98,7 +99,7 @@ header:has(#fsBtn[hidden]) #motoSel{grid-column:1/3}
   <button class="btn" id="setBtn" type="button">編集</button>
   <button class="btn" id="fsBtn" type="button" hidden>全画面</button>
 </header>
-<div class="quick"><textarea id="freeQ" aria-label="フリースペース" placeholder="フリースペース"></textarea></div>
+<div class="quick"><select id="secQ" aria-label="セクターを選ぶ"></select><textarea id="freeQ" aria-label="フリースペース" placeholder="フリースペース"></textarea></div>
 <div id="stage">
   <video id="vid" playsinline muted autoplay></video>
   <canvas id="ov"></canvas>
@@ -120,6 +121,7 @@ header:has(#fsBtn[hidden]) #motoSel{grid-column:1/3}
 <dialog id="setDlg">
   <div class="dh"><h2>看板の内容</h2><button class="btn pri" id="setDone" type="button">完了</button></div>
   <div class="db">
+    <label class="f"><span>セクター</span><select id="fSec"></select></label>
     <label class="f"><span>フリースペース</span><textarea id="free" rows="3"></textarea></label>
     <label class="f"><span>日付（空欄なら撮影日）</span><input type="date" id="fDate"></label>
     <label class="f"><span>基地局名</span><input id="fSite" autocomplete="off"></label>
@@ -147,6 +149,7 @@ header:has(#fsBtn[hidden]) #motoSel{grid-column:1/3}
 const $ = id => document.getElementById(id);
 const KEY = 'kanban-camera-v2';
 const STATUS = ['検収', '施工前', '施工中', '施工後', '撤去品'];
+const SECTOR = ['セクター１', 'セクター２', 'セクター３', 'セクターA', 'セクターB', 'セクターC'];
 const MOTO = [
   '（株）メディアテック一心',
   'サンワコムシスエンジニアリング（株）',
@@ -157,7 +160,7 @@ const MOTO = [
   '明成通信（株）'
 ];
 const motoList = () => [...MOTO, ...st.motos.filter(n => !MOTO.includes(n))]; // st.motos は各スマホで追加した分
-let st = {site: '', no: '', moto: '', status: '', free: '', corner: 3, size: 1, motos: [], both: true};
+let st = {site: '', sector: '', no: '', moto: '', status: '', free: '', corner: 3, size: 1, motos: [], both: true};
 try {
   const s = JSON.parse(localStorage.getItem(KEY));
   if (s) st = {...st, ...s};
@@ -169,8 +172,12 @@ const vid = $('vid'), ov = $('ov'), stage = $('stage');
 const CORNERS = ['↖', '↗', '↙', '↘'], SIZES = ['小', '中', '大'];
 const FONT = '"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo",sans-serif';
 
+const dateParts = () => {
+  const d = new Date();
+  return dateSel ? dateSel.split('-').map(Number) : [d.getFullYear(), d.getMonth() + 1, d.getDate()];
+};
 const dateText = () => {
-  const d = new Date(), a = dateSel ? dateSel.split('-').map(Number) : [d.getFullYear(), d.getMonth() + 1, d.getDate()];
+  const a = dateParts();
   return `${a[0]}年${a[1]}月${a[2]}日（${'日月火水木金土'[new Date(a[0], a[1] - 1, a[2]).getDay()]}）`;
 };
 
@@ -197,9 +204,10 @@ function wrap(ctx, text, maxW) {
 }
 
 function drawBoard(ctx, W, H) {
-  const bw = Math.min(Math.max(W, H) * [.28, .36, .46][st.size], W * .94, H * .9);
-  const rh = bw * .105, sh = bw * .14, mid = bw * .32, bh = rh * 4 + sh + mid;
-  const lw = bw * .37, p = bw * .025, fs = rh * .52;
+  // A4横の比率（297:210）
+  const bw = Math.min(Math.max(W, H) * [.31, .4, .52][st.size], W * .94, H * 1.27), bh = bw * 210 / 297;
+  const rh = bw * .08, sh = bw * .1, mid = bh - rh * 4 - sh;
+  const lw = bw * .36, p = bw * .025, fs = rh * .6;
   const m = Math.min(W, H) * .025;
   const x = st.corner % 2 ? W - bw - m : m;
   const y = st.corner > 1 ? H - bh - m : m;
@@ -230,7 +238,7 @@ function drawBoard(ctx, W, H) {
     ctx.textAlign = 'center';
     ctx.fillText(fit(ctx, st.status, bw - p * 2, sh * .66, 800), x + bw / 2, ySt + sh / 2);
   }
-  const free = st.free.trim();
+  const free = [st.sector, st.free.trim()].filter(Boolean).join('\n');
   if (free) {
     const fw = bw - p * 2, fh = mid - p * 2;
     let s = fs * 1.25, lines;
@@ -354,24 +362,38 @@ async function startCam() {
 }
 
 const toJpeg = c => new Promise(r => c.toBlob(r, 'image/jpeg', .92));
+// 写真の名前：日付8桁_基地局名_区分_フリースペース_連番。空の項目は詰める。連番は同じ名前ごとに001から数える
+const SEQ = 'kanban-camera-seq';
+const clean = (t, n) => Array.from(t.replace(/[\\/:*?"<>|\u0000-\u001f\s]+/g, '-').replace(/^-|-$/g, '')).slice(0, n).join('');
+let seqMem = {};
+function photoName() {
+  const a = dateParts();
+  const head = [a[0] + String(a[1]).padStart(2, '0') + String(a[2]).padStart(2, '0'), clean(st.site, 20), st.status, clean(st.free, 30)].filter(Boolean).join('_') + '_';
+  try { seqMem = JSON.parse(localStorage.getItem(SEQ)) || seqMem; } catch (e) {}
+  const n = (seqMem[head] || 0) + 1;
+  delete seqMem[head];
+  seqMem[head] = n;
+  seqMem = Object.fromEntries(Object.entries(seqMem).slice(-500));
+  try { localStorage.setItem(SEQ, JSON.stringify(seqMem)); } catch (e) {}
+  return head + String(n).padStart(3, '0');
+}
+
 // 看板を描く前の写真（看板なし）と、描いた後の写真（看板あり）を作る
 async function finish(canvas) {
-  const d = new Date(), z = n => String(n).padStart(2, '0');
-  const base = [`${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`, label().replace(/[\\/:*?"<>|\s]/g, '')].filter(Boolean).join('_');
+  const base = photoName();
   const plain = st.both ? toJpeg(canvas) : null;
   drawBoard(canvas.getContext('2d'), canvas.width, canvas.height);
   const [b, p] = await Promise.all([toJpeg(canvas), plain]);
   if (!b) { toast('保存できませんでした。もう一度撮ってください'); return; }
   const old = shots;
   setTimeout(() => old.forEach(s => URL.revokeObjectURL(s.url)), 60000);
-  shots = [[b, '看板あり'], [p, '看板なし']].filter(v => v[0]).map(([blob, tag]) => ({url: URL.createObjectURL(blob), file: new File([blob], `${base}_${tag}.jpg`, {type: 'image/jpeg'})}));
+  shots = [[b, ''], [p, '_看板なし']].filter(v => v[0]).map(([blob, tag]) => ({url: URL.createObjectURL(blob), file: new File([blob], `${base}${tag}.jpg`, {type: 'image/jpeg'})}));
   $('pvImg').src = shots[0].url;
   $('pvNote').textContent = 'ファイル名：' + shots.map(s => s.file.name).join('、');
   $('lastBtn').style.cssText = `visibility:visible;background-image:url(${shots[0].url})`;
   keep();
 }
 let shots = [];
-const label = () => [st.site.trim().slice(0, 20), st.status].filter(Boolean).join('_');
 
 $('shut').addEventListener('click', () => {
   const vw = vid.videoWidth, vh = vid.videoHeight;
@@ -446,6 +468,7 @@ const note = t => { $('setNote').textContent = t; };
 
 $('stSel').addEventListener('change', e => { st.status = e.target.value; ui(); });
 for (const [id, other] of [['free', 'freeQ'], ['freeQ', 'free']]) $(id).addEventListener('input', e => { st.free = $(other).value = e.target.value; ui(false); });
+for (const id of ['secQ', 'fSec']) $(id).addEventListener('change', e => { st.sector = e.target.value; ui(); });
 $('fDate').addEventListener('input', e => { dateSel = e.target.value; ui(false); });
 $('fSite').addEventListener('input', e => { st.site = e.target.value; ui(false); });
 $('fNo').addEventListener('input', e => { st.no = e.target.value; ui(false); });
@@ -473,12 +496,20 @@ $('motoDel').addEventListener('click', () => {
 $('fBoth').addEventListener('change', e => { st.both = !!e.target.value; ui(false); });
 
 // 全画面：アドレスバーとメニューを隠す。ホーム画面のアイコンから開いたときは最初から隠れている
-const fsState = () => { $('fsBtn').hidden = !document.fullscreenEnabled || !!document.fullscreenElement || matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches; };
-$('fsBtn').addEventListener('click', () => document.documentElement.requestFullscreen({navigationUI: 'hide'}).catch(() => toast('全画面にできませんでした')));
+// スマホの自動回転がオフでも横向きにする（全画面、またはホーム画面のアイコンから開いたときだけ効く）
+const installed = () => matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
+const landscape = () => { try { screen.orientation.lock('landscape').catch(() => {}); } catch (e) {} };
+if (installed()) landscape();
+const fsState = () => { $('fsBtn').hidden = !document.fullscreenEnabled || !!document.fullscreenElement || installed(); };
+$('fsBtn').addEventListener('click', () => document.documentElement.requestFullscreen({navigationUI: 'hide'}).then(landscape).catch(() => toast('全画面にできませんでした')));
 document.addEventListener('fullscreenchange', () => { fsState(); turned(); });
 fsState();
 // ほかのアプリから戻ったときにカメラが止まっていたら起動し直す
-document.addEventListener('visibilitychange', () => { if (!document.hidden && track && track.readyState === 'ended') startCam(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  if (installed() || document.fullscreenElement) landscape();
+  if (track && track.readyState === 'ended') startCam();
+});
 
 $('setBtn').addEventListener('click', () => { ui(); $('setDlg').showModal(); });
 $('setDone').addEventListener('click', () => $('setDlg').close());
@@ -491,6 +522,8 @@ function ui(all = true) {
     fill($('stSel'), '区分', STATUS, st.status);
     fill($('fMoto'), '選択してください', motoList(), st.moto);
     $('free').value = $('freeQ').value = st.free;
+    fill($('secQ'), 'セクター', SECTOR, st.sector);
+    fill($('fSec'), '選択してください', SECTOR, st.sector);
     $('fDate').value = dateSel;
     $('fSite').value = st.site;
     $('fNo').value = st.no;
