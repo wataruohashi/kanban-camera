@@ -45,6 +45,8 @@ button,select,input,textarea{font:inherit;font-size:16px}
 .quick textarea::placeholder{color:#a9b5ac}
 #toast{position:absolute;left:50%;top:12px;transform:translateX(-50%);padding:8px 18px;border-radius:99px;background:#0e1411e6;color:#fff;font-weight:700;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.on{opacity:1}
+#stockBtn{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:1;white-space:nowrap;box-shadow:0 2px 8px #0008}
+#stockBtn:not([hidden])~#toast{top:64px}
 .bar{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;padding:6px 8px;background:var(--bg)}
 .bar .l,.bar .r{display:flex;gap:6px}
 .bar .r{justify-content:flex-end}
@@ -104,6 +106,7 @@ header:has(#fsBtn[hidden]) #motoSel{grid-column:1/3}
   <video id="vid" playsinline muted autoplay></video>
   <canvas id="ov"></canvas>
   <div id="flash"></div>
+  <button class="btn pri" id="stockBtn" type="button" hidden></button>
   <div id="toast" role="status"></div>
   <div id="msg">
     <p id="msgText">カメラを起動しています…</p>
@@ -132,6 +135,15 @@ header:has(#fsBtn[hidden]) #motoSel{grid-column:1/3}
     <label class="f"><span>1回の撮影で保存する写真</span><select id="fBoth"><option value="1">看板ありと看板なしの2枚</option><option value="">看板ありの1枚だけ</option></select></label>
     <p class="note" id="setNote" role="status">入力した内容は、次に開いたときも残ります。保存先はこのスマホの中だけです。</p>
     <p class="note" id="offNote">圏外で開く準備：まだです。電波のある場所で開いてください。</p>
+  </div>
+</dialog>
+
+<dialog id="askDlg">
+  <div class="dh"><h2>保存の確認</h2></div>
+  <div class="db">
+    <p id="askText"></p>
+    <div class="acts"><button class="btn pri" id="askYes" type="button">はい、保存できた</button><button class="btn" id="askNo" type="button">まだ</button></div>
+    <p class="note">「はい」を押すと、アプリの中に残していた写真を消します。写真アプリの写真は消えません。</p>
   </div>
 </dialog>
 
@@ -391,6 +403,15 @@ async function finish(canvas) {
   $('pvImg').src = shots[0].url;
   $('pvNote').textContent = 'ファイル名：' + shots.map(s => s.file.name).join('、');
   $('lastBtn').style.cssText = `visibility:visible;background-image:url(${shots[0].url})`;
+  if (canStock) {
+    try {
+      await stock(shots);
+      $('pvSave').hidden = true;
+      toast('撮影しました（未保存）');
+      return;
+    } catch (e) {} // アプリの中に残せなかったときは、その場で保存してもらう
+  }
+  $('pvSave').hidden = false;
   keep();
 }
 let shots = [];
@@ -451,6 +472,72 @@ async function keep() {
   }
   toast(now.length > 1 ? '看板あり・なしの2枚を保存しました' : '保存しました');
 }
+// iPhone の「まとめて保存」：撮った写真をアプリの中（IndexedDB）に残し、あとで1回の操作で写真アプリへ送る。
+// 写真アプリに入ったと本人が答えるまでは消さない
+let stockIds = [], batch = [], batchMax = 30, asking = [], stockJob = Promise.resolve();
+const inTurn = f => (stockJob = stockJob.catch(() => {}).then(f));
+const openDb = () => new Promise((ok, ng) => {
+  const r = indexedDB.open('kanban-camera-stock', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('p', {autoIncrement: true});
+  r.onsuccess = () => ok(r.result);
+  r.onerror = () => ng(r.error);
+});
+async function inDb(mode, f) {
+  const d = await openDb();
+  try {
+    return await new Promise((ok, ng) => {
+      const t = d.transaction('p', mode), r = f(t.objectStore('p'));
+      t.oncomplete = () => ok(r && r.result);
+      t.onerror = t.onabort = () => ng(t.error);
+    });
+  } finally { d.close(); }
+}
+// 保存ボタンを押した瞬間に共有画面を出せるよう、次に送る分を先に読み込んでおく
+async function loadStock() {
+  stockIds = await inDb('readonly', s => s.getAllKeys());
+  $('stockBtn').hidden = !stockIds.length;
+  $('stockBtn').textContent = `未保存 ${stockIds.length}枚　保存する`;
+  batch = batch.filter(b => stockIds.includes(b.id));
+  for (const id of stockIds.slice(0, batchMax)) {
+    if (batch.some(b => b.id === id)) continue;
+    const v = await inDb('readonly', s => s.get(id));
+    batch.push({id, file: new File([v.buf], v.name, {type: 'image/jpeg'})});
+  }
+}
+const stock = list => inTurn(async () => {
+  const rows = await Promise.all(list.map(async s => ({name: s.file.name, buf: await s.file.arrayBuffer()})));
+  await inDb('readwrite', s => { rows.forEach(r => s.add(r)); });
+  await loadStock().catch(() => {});
+});
+$('stockBtn').addEventListener('click', async () => {
+  const now = batch.slice(0, batchMax);
+  if (!now.length) { inTurn(loadStock).catch(() => {}); return; }
+  try { await navigator.share({files: now.map(b => b.file)}); }
+  catch (e) {
+    if (e && e.name === 'AbortError') return;
+    batchMax = Math.max(2, Math.floor(batchMax / 2)); // 枚数が多すぎて開けないことがあるため、次は半分にする
+    toast('開けませんでした。もう一度押してください');
+    return;
+  }
+  asking = now.map(b => b.id);
+  $('askText').textContent = `${asking.length}枚を写真アプリに保存できましたか？` + (stockIds.length > asking.length ? `（残りの${stockIds.length - asking.length}枚は、このあと続けて保存できます）` : '');
+  $('askDlg').showModal();
+});
+$('askYes').addEventListener('click', () => {
+  const ids = asking;
+  $('askDlg').close();
+  inTurn(async () => {
+    await inDb('readwrite', s => { ids.forEach(id => s.delete(id)); });
+    await loadStock();
+  }).catch(() => toast('一覧を更新できませんでした'));
+});
+$('askNo').addEventListener('click', () => $('askDlg').close());
+const canStock = IOS && !!window.indexedDB && !!navigator.canShare && navigator.canShare({files: [new File(['x'], 'x.jpg', {type: 'image/jpeg'})]});
+if (canStock) {
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  inTurn(loadStock).catch(() => {});
+}
+
 $('pvSave').addEventListener('click', keep);
 $('pvClose').addEventListener('click', () => $('pvDlg').close());
 $('lastBtn').addEventListener('click', () => $('pvDlg').showModal());
