@@ -165,6 +165,17 @@ header:has(#fsBtn[hidden]) #motoSel{grid-column:1/3}
   </div>
 </dialog>
 
+<dialog id="wideDlg">
+  <div class="dh"><h2>広角で撮る</h2></div>
+  <div class="db">
+    <p>このスマホでは、広角はスマホ本体のカメラで撮ります。</p>
+    <p>1. 本体のカメラが開いたら、倍率を「0.5」などの広角にして撮ります。<br>2. 「✓」や「OK」を押すと戻り、看板が自動で入ります。</p>
+    <p>撮っている間は、看板は画面に出ません。</p>
+    <div class="acts"><button class="btn pri" id="wideGo" type="button">カメラを開く</button><button class="btn" id="wideNo" type="button">やめる</button></div>
+    <p class="note">この説明は、最初の1回だけ出ます。</p>
+  </div>
+</dialog>
+
 <dialog id="pvDlg">
   <div class="dh"><h2>最後に撮った写真</h2><button class="btn" id="pvClose" type="button">閉じる</button></div>
   <div class="db">
@@ -387,20 +398,29 @@ const CAM = {facingMode: {ideal: 'environment'}, width: {ideal: 1920}, height: {
 // Android はレンズの種類が分からないことがあるため、そのときは順番に切り替えてもらう
 let lenses = [], lens = 0, lensKnown = false, badLens = new Set(), camRun = 0; // lens：0＝標準、1以降＝lenses[lens - 1]
 const wideOn = () => lens > 0 || zoom < .95;
+// Android の Chrome は、映像の倍率が1倍より下がらず、別のレンズも見えない機種がある（Pixel など）。
+// そのときは本体のカメラアプリで撮ってもらい、戻ってきた写真に看板を入れる
+const ANDROID = /Android/.test(navigator.userAgent);
+let byApp = false, backFromApp = false;
 function wideUi() {
   const byZoom = hwMin < .95 && !lens;
-  $('wideBtn').hidden = !byZoom && !lenses.length;
+  byApp = ANDROID && !!track && !byZoom && !lenses.length;
+  $('wideBtn').hidden = !byZoom && !lenses.length && !byApp;
   $('wideBtn').classList.toggle('on', wideOn());
-  $('wideBtn').innerText = byZoom || lensKnown ? '広角\n' + (wideOn() ? 'オン' : 'オフ') : 'レンズ\n' + (lens ? lens + 1 : '標準');
+  $('wideBtn').innerText = byApp ? '広角で\n撮る' : byZoom || lensKnown ? '広角\n' + (wideOn() ? 'オン' : 'オフ') : 'レンズ\n' + (lens ? lens + 1 : '標準');
 }
 async function findLenses() {
   const main = track.getSettings().deviceId;
   const all = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput' && d.deviceId && d.deviceId !== main && !badLens.has(d.deviceId) && !/front|前面/i.test(d.label));
   const wide = all.find(d => /超広角|ultra.?wide/i.test(d.label));
   lensKnown = !!wide;
-  lenses = wide ? [wide.deviceId] : /Android/.test(navigator.userAgent) ? all.filter(d => /back|背面/i.test(d.label)).map(d => d.deviceId).slice(0, 4) : [];
+  lenses = wide ? [wide.deviceId] : ANDROID ? all.filter(d => /back|背面/i.test(d.label)).map(d => d.deviceId).slice(0, 4) : [];
 }
+const openApp = () => { backFromApp = true; $('fileIn').click(); };
+$('wideGo').addEventListener('click', () => { st.wideHelp = true; save(); $('wideDlg').close(); openApp(); });
+$('wideNo').addEventListener('click', () => $('wideDlg').close());
 $('wideBtn').addEventListener('click', () => {
+  if (byApp) { if (st.wideHelp) openApp(); else $('wideDlg').showModal(); return; }
   if (hwMin < .95 && !lens) { setZoom(zoom < .95 ? 1 : hwMin); return; }
   lens = (lens + 1) % (lenses.length + 1);
   startCam();
@@ -505,9 +525,10 @@ $('fileIn').addEventListener('change', e => {
   const img = new Image();
   img.onload = () => {
     const c = document.createElement('canvas');
-    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const k = Math.min(1, 4096 / Math.max(img.naturalWidth, img.naturalHeight)); // 大きすぎる写真は処理できないことがあるため縮める
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
     const ctx = c.getContext('2d');
-    ctx.drawImage(img, 0, 0);
+    ctx.drawImage(img, 0, 0, c.width, c.height);
     URL.revokeObjectURL(img.src);
     finish(c);
   };
@@ -668,7 +689,8 @@ fsState();
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
   if (installed() || document.fullscreenElement) landscape();
-  if (track && track.readyState === 'ended') startCam();
+  // 本体のカメラアプリから戻ったときは、映像が止まったままになることがあるため必ず起動し直す
+  if (backFromApp || (track && track.readyState === 'ended')) { backFromApp = false; startCam(); }
 });
 
 // iPhone は横向きの固定ができないため、画面が縦のあいだはアプリごと回して横向きに見せる
