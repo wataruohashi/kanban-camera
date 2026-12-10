@@ -49,9 +49,13 @@ button,select,input,textarea{font:inherit;font-size:16px}
 #stockBtn:not([hidden])~#toast{top:64px}
 #wideBtn{position:absolute;left:8px;top:50%;transform:translateY(-50%);min-width:58px;min-height:52px;padding:0 6px;font-size:14px;line-height:1.35;background:#0e1411cc}
 #wideBtn.on{background:var(--acc);color:#1b1b1b;font-weight:700}
+.lefty #wideBtn{left:auto;right:8px}
 .bar{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;padding:6px 8px;background:var(--bg)}
 .bar .l,.bar .r{display:flex;gap:6px}
 .bar .r{justify-content:flex-end}
+/* 左利き用：操作ボタンを左側に置く */
+.lefty .bar .l{order:3;justify-content:flex-end}
+.lefty .bar .r{order:-1;justify-content:flex-start}
 .bar .btn{min-width:54px;min-height:52px;padding:0 6px;font-size:14px;line-height:1.35}
 #lastBtn{width:56px;height:56px;border-radius:10px;border:2px solid #fff;background:#222 center/cover;cursor:pointer;visibility:hidden}
 #lastBtn:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
@@ -88,6 +92,11 @@ header:has(#fsBtn[hidden]) #motoSel{grid-column:1/3}
 .bar{grid-column:2;grid-row:3}
 .bar .l,.bar .r{flex-direction:column}
 .bar .r{align-items:flex-end}
+.lefty body{grid-template-columns:216px minmax(0,1fr)}
+.lefty #stage{grid-column:2}
+.lefty .quick,.lefty header,.lefty .bar{grid-column:1}
+.lefty .bar .l{align-items:flex-end}
+.lefty .bar .r{align-items:flex-start}
 }
 @media(orientation:landscape) and (max-height:600px){
 #pvDlg{width:min(860px,94vw)}
@@ -141,6 +150,7 @@ header:has(#fsBtn[hidden]) #motoSel{grid-column:1/3}
     <div class="add"><input id="motoNew" aria-label="追加する元請名" placeholder="一覧に追加する元請名" autocomplete="off"><button class="btn" id="motoAdd" type="button">追加</button></div>
     <div class="acts"><button class="btn" id="motoDel" type="button">追加した元請名を削除</button></div>
     <label class="f"><span>1回の撮影で保存する写真</span><select id="fBoth"><option value="1">看板ありと看板なしの2枚</option><option value="">看板ありの1枚だけ</option></select></label>
+    <label class="f"><span>操作ボタンの位置</span><select id="fLeft"><option value="">右側（右利き用）</option><option value="1">左側（左利き用）</option></select></label>
     <p class="note" id="setNote" role="status">入力した内容は、次に開いたときも残ります。保存先はこのスマホの中だけです。</p>
     <p class="note" id="offNote">圏外で開く準備：まだです。電波のある場所で開いてください。</p>
   </div>
@@ -180,7 +190,7 @@ const MOTO = [
   '明成通信（株）'
 ];
 const motoList = () => [...MOTO, ...st.motos.filter(n => !MOTO.includes(n))]; // st.motos は各スマホで追加した分
-let st = {siteT: '基地局名', noT: '基地局管理番号', site: '', sector: '', no: '', moto: '', status: '', free: '', corner: 3, size: 1, motos: [], both: true};
+let st = {siteT: '基地局名', noT: '基地局管理番号', site: '', sector: '', no: '', moto: '', status: '', free: '', corner: 3, size: 1, motos: [], both: true, left: false};
 try {
   const s = JSON.parse(localStorage.getItem(KEY));
   if (s) st = {...st, ...s};
@@ -642,6 +652,7 @@ $('motoDel').addEventListener('click', () => {
   note('元請名「' + n + '」を一覧から削除しました。');
 });
 
+$('fLeft').addEventListener('change', e => { st.left = !!e.target.value; ui(false); });
 $('fBoth').addEventListener('change', e => { st.both = !!e.target.value; ui(false); });
 
 // 全画面：アドレスバーとメニューを隠す。ホーム画面のアイコンから開いたときは最初から隠れている
@@ -683,6 +694,7 @@ $('setBtn').addEventListener('click', () => { ui(); $('setDlg').showModal(); });
 $('setDone').addEventListener('click', () => $('setDlg').close());
 
 function ui(all = true) {
+  document.documentElement.classList.toggle('lefty', st.left);
   $('cornerBtn').innerText = '位置\n' + CORNERS[st.corner];
   $('sizeBtn').innerText = '大きさ\n' + SIZES[st.size];
   if (all) {
@@ -697,6 +709,7 @@ function ui(all = true) {
     $('fSite').value = st.site;
     $('fNo').value = st.no;
     $('fBoth').value = st.both ? '1' : '';
+    $('fLeft').value = st.left ? '1' : '';
   }
   save();
   layout();
