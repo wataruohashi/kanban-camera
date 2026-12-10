@@ -171,7 +171,7 @@ const FONT = '"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo",s
 
 const dateText = () => {
   const d = new Date(), a = dateSel ? dateSel.split('-').map(Number) : [d.getFullYear(), d.getMonth() + 1, d.getDate()];
-  return `${a[0]}年${a[1]}月${a[2]}日`;
+  return `${a[0]}年${a[1]}月${a[2]}日（${'日月火水木金土'[new Date(a[0], a[1] - 1, a[2]).getDay()]}）`;
 };
 
 function fit(ctx, text, maxW, fs, weight) {
