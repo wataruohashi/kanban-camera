@@ -43,16 +43,20 @@ button,select,input,textarea{font:inherit;font-size:16px}
 .quick select{flex:none;width:100%;height:44px;border-radius:10px;background:#1c2620;color:var(--ink);border:1px solid #ffffff33;padding:0 6px}
 .quick textarea{display:block;width:100%;height:86px;padding:7px 10px;border-radius:10px;border:1px solid #ffffff33;background:#1c2620;color:var(--ink);line-height:1.4;resize:none}
 .quick textarea::placeholder{color:#a9b5ac}
-#toast{position:absolute;left:50%;top:12px;transform:translateX(-50%);padding:8px 18px;border-radius:99px;background:#0e1411e6;color:#fff;font-weight:700;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast{position:absolute;left:50%;top:68px;transform:translateX(-50%);padding:8px 18px;border-radius:99px;background:#0e1411e6;color:#fff;font-weight:700;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.on{opacity:1}
 #stockBtn{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:1;white-space:nowrap;box-shadow:0 2px 8px #0008}
-#stockBtn:not([hidden])~#toast{top:64px}
-#frontBtn.on{background:var(--acc);color:#1b1b1b;font-weight:700}
-#swapBtn,#frontBtn{position:absolute;left:8px;top:8px;min-width:58px;min-height:52px;padding:0 6px;font-size:14px;line-height:1.35;background:#0e1411cc}
+#frontBtn.on,#tapBtn.on{background:var(--acc);color:#1b1b1b;font-weight:700}
+#swapBtn,#frontBtn,#tapBtn{position:absolute;left:8px;top:8px;min-width:58px;min-height:52px;padding:0 6px;font-size:14px;line-height:1.35;background:#0e1411cc}
 #wideBtn.on{background:var(--acc);color:#1b1b1b;font-weight:700}
 #frontBtn{left:72px}
+#tapBtn{left:136px}
+/* 左上に並ぶボタンと重ならないよう、狭い画面では真ん中より横へ寄せる */
+#stockBtn{left:max(50%,296px)}
+.lefty #stockBtn{left:min(50%,100% - 296px)}
 .lefty #lastBtn,.lefty #swapBtn{left:auto;right:8px}
 .lefty #frontBtn{left:auto;right:72px}
+.lefty #tapBtn{left:auto;right:136px}
 .bar{display:grid;order:-1;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;padding:6px 8px;background:var(--bg)}
 .bar .l,.bar .r{display:flex;gap:6px}
 .bar .r{justify-content:flex-end}
@@ -127,6 +131,7 @@ header:has(#fsBtn[hidden]) #motoSel{grid-column:1/3}
   <div id="flash"></div>
   <button class="btn" id="swapBtn" type="button" aria-label="操作ボタンの左右を入れ替える">⇄<br>左右</button>
   <button class="btn" id="frontBtn" type="button" aria-label="インカメラに切り替える" aria-pressed="false">イン<br>カメラ</button>
+  <button class="btn" id="tapBtn" type="button" aria-label="映像を押して撮影する" aria-pressed="false">押して<br>撮る</button>
   <button id="lastBtn" type="button" aria-label="最後に撮った写真を見る"></button>
   <button class="btn pri" id="stockBtn" type="button" hidden></button>
   <div id="toast" role="status"></div>
@@ -206,7 +211,7 @@ const MOTO = [
   '明成通信（株）'
 ];
 const motoList = () => [...MOTO, ...st.motos.filter(n => !MOTO.includes(n))]; // st.motos は各スマホで追加した分
-let st = {siteT: '基地局名', noT: '基地局管理番号', site: '', sector: '', no: '', moto: '', status: '', free: '', corner: 3, size: 1, motos: [], shot: 'both', left: false};
+let st = {siteT: '基地局名', noT: '基地局管理番号', site: '', sector: '', no: '', moto: '', status: '', free: '', corner: 3, size: 1, motos: [], shot: 'both', left: false, tap: false};
 try {
   const s = JSON.parse(localStorage.getItem(KEY));
   if (s) st = {...st, ...(s.both === false ? {shot: 'on'} : {}), ...s}; // both は三択にする前の設定
@@ -353,6 +358,7 @@ const gap = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.
 stage.addEventListener('pointerdown', e => {
   if (e.target.closest('button')) return;
   pts.set(e.pointerId, {x: e.clientX, y: e.clientY});
+  if (pts.size === 1) tap0 = {x: e.clientX, y: e.clientY, typing: document.activeElement === $('freeQ')}; else tap0 = null;
   pinch = pts.size === 2 ? {d: gap(), z: zoom} : null;
 });
 stage.addEventListener('pointermove', e => {
@@ -361,6 +367,19 @@ stage.addEventListener('pointermove', e => {
   if (pinch) setZoom(pinch.z * gap() / pinch.d);
 });
 for (const t of ['pointerup', 'pointercancel', 'pointerleave']) stage.addEventListener(t, e => { pts.delete(e.pointerId); pinch = null; });
+// 映像を押して撮影（「押して撮る」がオンのときだけ）。ズームの2本指、指を滑らせた操作、黒い余白、続けて2回の押し間違いでは撮らない
+let tap0 = null, tapAt = 0;
+stage.addEventListener('click', e => {
+  const t = tap0;
+  tap0 = null;
+  if (!st.tap || !t || e.target.closest('button') || $('msg').style.display !== 'none' || !vid.videoWidth) return;
+  const b = ov.getBoundingClientRect();
+  if (Math.hypot(e.clientX - t.x, e.clientY - t.y) > 20 || e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) return;
+  if (t.typing) { $('freeQ').blur(); toast('もう一度押すと撮影します'); return; } // 入力を閉じるつもりで押したとき
+  if (Date.now() - tapAt < 800) return;
+  tapAt = Date.now();
+  $('shut').click();
+});
 
 // turn：アプリごと回して表示しているか。その間に縦長で届く映像は、横向きに起こして使う
 let turn = false;
@@ -698,6 +717,7 @@ $('motoDel').addEventListener('click', () => {
 });
 
 $('swapBtn').addEventListener('click', () => { st.left = !st.left; ui(); toast(st.left ? '左利き用にしました' : '右利き用にしました'); });
+$('tapBtn').addEventListener('click', () => { st.tap = !st.tap; ui(false); toast(st.tap ? '映像を押しても撮影できます' : 'シャッターだけで撮影します'); });
 $('fLeft').addEventListener('change', e => { st.left = !!e.target.value; ui(false); });
 $('fShot').addEventListener('change', e => { st.shot = e.target.value; ui(false); });
 
@@ -742,6 +762,8 @@ $('setDone').addEventListener('click', () => $('setDlg').close());
 
 function ui(all = true) {
   document.documentElement.classList.toggle('lefty', st.left);
+  $('tapBtn').classList.toggle('on', st.tap);
+  $('tapBtn').setAttribute('aria-pressed', st.tap);
   $('cornerBtn').innerText = '位置\n' + CORNERS[st.corner];
   $('sizeBtn').innerText = '大きさ\n' + SIZES[st.size];
   if (all) {
