@@ -87,6 +87,8 @@ hr{border:0;border-top:1px solid #dde2dc;width:100%}
 #pvRow img{width:100%;height:100%;display:block;object-fit:contain}
 #pvNav{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px;text-align:center}
 #pvNav .btn:disabled{opacity:.35}
+#pvNav .btn{padding:0 10px}
+#pvPos{font-size:14px;white-space:nowrap}
 #pvNote{overflow-wrap:anywhere;white-space:pre-line}
 /* スマホ横向き：左にカメラ、右に操作ボタン */
 @media(orientation:landscape) and (max-height:600px){
@@ -198,7 +200,7 @@ header .btn,header #fsBtn{padding:0 7px}
 <dialog id="fixDlg">
   <div class="dh"><h2>看板を訂正</h2><button class="btn" id="fixNo" type="button">やめる</button></div>
   <div class="db">
-    <p class="note">選び間違いや書き間違いを直すときに使います。元の写真はそのまま残り、直した写真を別に保存します。名前の最後に「_訂正」が付きます。</p>
+    <p class="note">選び間違いや書き間違いを直すときに使います。元の写真はそのまま残り、直した写真を別に保存します。名前の最後に「_2」が付きます。</p>
     <label class="f"><span>区分</span><select id="xStatus"></select></label>
     <label class="f"><span>セクター</span><select id="xSector"></select></label>
     <label class="f"><span>フリースペース</span><textarea id="xFree" rows="3"></textarea></label>
@@ -218,7 +220,7 @@ header .btn,header #fsBtn{padding:0 7px}
     <div id="pvNav"><button class="btn" id="pvPrev" type="button">‹ 前</button><span id="pvPos" role="status"></span><button class="btn" id="pvNext" type="button">次 ›</button></div>
     <div class="acts"><button class="btn" id="pvFix" type="button">看板を訂正</button><button class="btn pri" id="pvSave" type="button">もう一度保存</button></div>
     <p class="note" id="pvNote"></p>
-    <p class="note">最近の50回分を、見る用に小さくしてこのスマホの中に残しています。</p>
+    <p class="note">最近の1000回分を、見る用に小さくしてこのスマホの中に残しています。</p>
   </div>
 </dialog>
 
@@ -568,7 +570,11 @@ function setShots(list) {
 async function deliver(msg) {
   if (canStock) {
     try {
-      await stock(shots);
+      try { await stock(shots); }
+      catch (x) { // 空きが足りないときは、見る用の控えを減らしてもう一度だけ試す
+        await (albumJob = albumJob.then(() => evict(50)).catch(() => {}));
+        await stock(shots);
+      }
       again = false;
       toast(msg);
       return;
@@ -580,8 +586,9 @@ async function deliver(msg) {
 let shots = [], again = false; // again：最後の写真を「もう一度保存」できるか
 
 // 撮った写真を見返すための控え。元の写真とは別に、小さくしてアプリの中（IndexedDB）に残す。古いものから消える
-const ALBUM = 50;
-let album = [], at = 0; // 古い順。at：いま見ている写真
+const ALBUM = 1000;
+// 古い順。写真そのものは見るときに読み込む。seen：開いたときの一覧、at：いま見ている写真
+let album = [], seen = [], at = 0;
 const small = c => {
   const k = Math.min(1, 1600 / Math.max(c.width, c.height)), m = document.createElement('canvas');
   m.width = Math.round(c.width * k); m.height = Math.round(c.height * k);
@@ -591,7 +598,6 @@ const small = c => {
 let albumJob = Promise.resolve();
 const newId = () => Date.now() + '-' + Math.random().toString(36).slice(2, 8);
 const RAW = 'kanban-camera-raw'; // 看板を描く前の写真。看板の訂正に使う
-let albumOk = false;
 const inAlbum = (mode, f, db = 'kanban-camera-album') => new Promise((ok, ng) => {
   const q = indexedDB.open(db, 1);
   q.onupgradeneeded = () => q.result.createObjectStore('p', {autoIncrement: true});
@@ -602,66 +608,104 @@ const inAlbum = (mode, f, db = 'kanban-camera-album') => new Promise((ok, ng) =>
     t.onerror = t.onabort = () => { d.close(); ng(t.error); };
   };
 });
-function trim() {
-  while (album.length > ALBUM) URL.revokeObjectURL(album.shift().url);
-  if (album.length) $('lastBtn').style.cssText = `visibility:visible;background-image:url(${album[album.length - 1].url})`;
+// 1件を読み込む。data は看板の内容、raw は元の写真の番号、from は訂正前の写真の名前、ver は何番目の版か
+async function need(e) {
+  if (e.url) return e;
+  e.job = e.job || inAlbum('readonly', s => s.get(e.id)).then(({buf, ...v}) => {
+    Object.assign(e, v, {url: URL.createObjectURL(new Blob([buf], {type: 'image/jpeg'}))});
+  }).catch(() => { e.name = e.name || '（読み込めませんでした）'; });
+  await e.job;
+  e.job = null;
+  return e;
 }
-// info：{name 写真の名前, raw 元の写真の番号, data 看板の内容, from 訂正する前の写真の名前}
+// 見ていない写真をメモリーから外す（アプリの中には残っている）
+function tidy() {
+  const last = album[album.length - 1];
+  for (const e of new Set([...album, ...seen])) {
+    if (!e.url || !e.id || e === last || ($('pvDlg').open && Math.abs(seen.indexOf(e) - at) < 3)) continue;
+    URL.revokeObjectURL(e.url);
+    e.url = '';
+  }
+}
+async function showLast() {
+  const e = album[album.length - 1];
+  if (e && (await need(e)).url && e === album[album.length - 1]) $('lastBtn').style.cssText = `visibility:visible;background-image:url(${e.url})`;
+}
+// 古いものから n 件を消す
+async function evict(n) {
+  const ids = (await inAlbum('readonly', s => s.getAllKeys())).slice(0, n);
+  for (const id of ids) {
+    const v = await inAlbum('readonly', s => s.get(id));
+    if (v && v.raw) await inAlbum('readwrite', s => { s.delete(v.raw); }, RAW);
+    await inAlbum('readwrite', s => { s.delete(id); });
+  }
+  album = album.filter(e => !ids.includes(e.id));
+}
+// 空きが足りないときは、古い控えを消してもう一度だけ試す
+const roomy = async f => { try { return await f(); } catch (x) { await evict(50); return f(); } };
 function remember(info, view, raw) {
   const e = {...info, url: URL.createObjectURL(view)};
   album.push(e);
-  trim();
+  showLast();
   albumJob = albumJob.then(async () => {
-    if (info.raw && raw) {
+    if (info.raw) {
       const buf = await raw.arrayBuffer();
-      try { await inAlbum('readwrite', s => { s.put(buf, info.raw); }, RAW); }
-      catch (x) { delete e.raw; info = {...info, raw: undefined}; } // 空きが足りないときは、訂正できない写真として残す
+      try { await roomy(() => inAlbum('readwrite', s => { s.put(buf, info.raw); }, RAW)); }
+      catch (x) { delete e.raw; info = {...info, raw: undefined}; } // それでも残せないときは、訂正できない写真として残す
     }
     const buf = await view.arrayBuffer();
-    await inAlbum('readwrite', s => { s.add({...info, buf}); });
-    const ids = await inAlbum('readonly', s => s.getAllKeys());
-    if (ids.length > ALBUM) await inAlbum('readwrite', s => { ids.slice(0, -ALBUM).forEach(id => s.delete(id)); });
-    if (!albumOk) return;
-    const used = new Set(album.map(a => a.raw)), gone = (await inAlbum('readonly', s => s.getAllKeys(), RAW)).filter(id => !used.has(id));
-    if (gone.length) await inAlbum('readwrite', s => { gone.forEach(id => s.delete(id)); }, RAW);
+    e.id = await roomy(() => inAlbum('readwrite', s => s.add({...info, buf})));
+    const over = (await inAlbum('readonly', s => s.count())) - ALBUM;
+    if (over > 0) await evict(over);
+    tidy();
   }).catch(() => {}); // 残せなくても、閉じるまでは見られる
 }
 albumJob = albumJob.then(async () => {
-  const rows = await inAlbum('readonly', s => s.getAll());
-  album = [...rows.map(({buf, ...v}) => ({...v, url: URL.createObjectURL(new Blob([buf], {type: 'image/jpeg'}))})), ...album];
-  albumOk = true;
-  trim();
+  album = [...(await inAlbum('readonly', s => s.getAllKeys())).map(id => ({id})), ...album];
+  showLast();
 }).catch(() => {});
 
 // 写真は、見ているものとその両隣だけを読み込む
 function showAt(i) {
   at = i;
   [...$('pvRow').children].forEach((d, n) => {
-    const near = Math.abs(n - i) < 2;
-    if (near && !d.firstChild) { const m = new Image(); m.alt = '撮影した写真'; m.draggable = false; m.src = album[n].url; d.append(m); }
-    else if (!near && Math.abs(n - i) > 2) d.textContent = '';
+    const far = Math.abs(n - i);
+    if (far < 2 && !d.firstChild) {
+      const m = new Image();
+      m.alt = '撮影した写真'; m.draggable = false;
+      d.append(m);
+      need(seen[n]).then(e => { if (e.url && m.isConnected) m.src = e.url; });
+    } else if (far > 2 && d.firstChild) d.textContent = '';
   });
-  $('pvPos').textContent = `${i + 1} / ${album.length}`;
+  tidy();
+  const e = seen[i];
+  $('pvPos').textContent = `${i + 1} / ${seen.length}`;
   $('pvPrev').disabled = i === 0;
-  $('pvNext').disabled = i === album.length - 1;
-  $('pvNote').textContent = 'ファイル名：' + album[i].name + (album[i].from ? `\n訂正前：${album[i].from}` : '');
-  $('pvFix').hidden = !(album[i].raw && album[i].data);
-  $('pvSave').hidden = !(again && i === album.length - 1);
+  $('pvNext').disabled = i === seen.length - 1;
+  const info = () => {
+    $('pvNote').textContent = e.name ? 'ファイル名：' + e.name + (e.from ? `\n訂正前：${e.from}` : '') : '読み込んでいます…';
+    $('pvFix').hidden = !(e.raw && e.data);
+  };
+  info();
+  if (!e.name) need(e).then(() => { if (seen[at] === e) info(); });
+  $('pvSave').hidden = !(again && i === seen.length - 1);
 }
 function openView() {
   if (!album.length || $('pvDlg').open) return;
-  $('pvRow').replaceChildren(...album.map(() => document.createElement('div')));
+  seen = album.slice();
+  $('pvRow').replaceChildren(...seen.map(() => document.createElement('div')));
   $('pvDlg').showModal();
-  showAt(album.length - 1);
+  showAt(seen.length - 1);
   $('pvRow').scrollLeft = $('pvRow').scrollWidth;
 }
+$('pvDlg').addEventListener('close', () => { $('pvRow').textContent = ''; tidy(); });
+const pitch = () => $('pvRow').scrollWidth / seen.length; // 1枚分の幅。枚数が多いとずれが積もるため、全体の幅から求める
 $('pvRow').addEventListener('scroll', () => {
-  const row = $('pvRow');
-  if (!$('pvDlg').open || !row.clientWidth) return;
-  const i = Math.max(0, Math.min(row.children.length - 1, Math.round(row.scrollLeft / row.clientWidth)));
+  if (!$('pvDlg').open || !$('pvRow').clientWidth) return;
+  const i = Math.max(0, Math.min(seen.length - 1, Math.round($('pvRow').scrollLeft / pitch())));
   if (i !== at) showAt(i);
 });
-const step = d => $('pvRow').scrollTo({left: (at + d) * $('pvRow').clientWidth, behavior: 'smooth'});
+const step = d => $('pvRow').scrollTo({left: (at + d) * pitch(), behavior: 'smooth'});
 $('pvPrev').addEventListener('click', () => step(-1));
 $('pvNext').addEventListener('click', () => step(1));
 
@@ -785,8 +829,8 @@ $('askYes').addEventListener('click', () => {
 });
 $('askNo').addEventListener('click', () => $('askDlg').close());
 const canStock = IOS && !!window.indexedDB && !!navigator.canShare && navigator.canShare({files: [new File(['x'], 'x.jpg', {type: 'image/jpeg'})]});
+if ((IOS || ANDROID) && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 if (canStock) {
-  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   inTurn(loadStock).catch(() => {});
 }
 
@@ -794,7 +838,7 @@ if (canStock) {
 const FIX = [['xStatus', 'status'], ['xSector', 'sector'], ['xFree', 'free'], ['xSite', 'site'], ['xNo', 'no'], ['xMoto', 'moto']];
 let fixing = null;
 $('pvFix').addEventListener('click', () => {
-  fixing = album[at];
+  fixing = seen[at];
   const d = fixing.data, withOld = (list, v) => v && !list.includes(v) ? [...list, v] : list;
   fill($('xStatus'), '選択してください', withOld(STATUS, d.status), d.status);
   fill($('xSector'), '選択してください', withOld(SECTOR, d.sector), d.sector);
@@ -827,8 +871,9 @@ $('fixYes').addEventListener('click', async () => {
     drawBoard(ctx, c.width, c.height, d);
     const [b, v] = await Promise.all([toJpeg(c), small(c)]);
     if (!b) throw 0;
-    setShots([[b, photoName(d, d.date) + '_訂正']]);
-    remember({name: shots[0].file.name, raw: e.raw, data: d, from: e.name.split('、')[0]}, v || b);
+    const ver = (e.ver || (e.from ? 2 : 1)) + 1;
+    setShots([[b, photoName(d, d.date) + '_' + ver]]);
+    remember({name: shots[0].file.name, raw: newId(), data: d, from: e.name.split('、')[0], ver}, v || b, new Blob([buf]));
     $('fixDlg').close();
     $('pvDlg').close();
     await deliver('訂正した写真を作りました（未保存）');
