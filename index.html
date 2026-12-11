@@ -80,7 +80,14 @@ dialog .btn.pri{background:var(--acc);border:0}
 hr{border:0;border-top:1px solid #dde2dc;width:100%}
 .acts{display:flex;flex-wrap:wrap;gap:8px}
 .note{font-size:13px;color:#5a645c}
-#pvImg{width:100%;display:block;border-radius:8px;background:#000}
+/* 撮った写真：左右に動かして前の写真を見る */
+#pvRow{display:flex;width:100%;aspect-ratio:4/3;overflow:auto hidden;scroll-snap-type:x mandatory;overscroll-behavior:contain;border-radius:8px;background:#000;scrollbar-width:none}
+#pvRow::-webkit-scrollbar{display:none}
+#pvRow div{flex:0 0 100%;height:100%;scroll-snap-align:center;scroll-snap-stop:always}
+#pvRow img{width:100%;height:100%;display:block;object-fit:contain}
+#pvNav{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px;text-align:center}
+#pvNav .btn:disabled{opacity:.35}
+#pvNote{overflow-wrap:anywhere}
 /* スマホ横向き：左にカメラ、右に操作ボタン */
 @media(orientation:landscape) and (max-height:600px){
 body{display:grid;grid-template-columns:minmax(0,1fr) 216px;grid-template-rows:auto minmax(0,1fr) auto auto;background:var(--bg)}
@@ -106,12 +113,14 @@ header .btn,header #fsBtn{padding:0 7px}
 }
 @media(orientation:landscape) and (max-height:600px){
 #pvDlg{width:min(860px,94vw)}
-#pvDlg .db{grid-template-columns:minmax(0,1fr) 190px;grid-template-rows:auto 1fr;align-items:start}
-#pvImg{grid-row:1/3;max-height:calc(92dvh - 104px);object-fit:contain}
-#pvNote{overflow-wrap:anywhere}
+#pvDlg .db{grid-template-columns:minmax(0,1fr) 190px;grid-template-rows:auto auto auto 1fr;align-items:start}
+#pvDlg #pvRow{grid-row:1/5;aspect-ratio:auto;height:calc(92dvh - 104px)}
 }
 /* iPhone：Webアプリから横向きに固定できないため、縦のままの画面ではアプリごと90度回す（iPhoneの上側を左にして持つ向き） */
 .turn body{position:fixed;top:0;left:100vw;width:100dvh;height:100vw;transform:rotate(90deg);transform-origin:0 0;padding:env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) env(safe-area-inset-top)}
+/* 撮った写真の画面も、アプリと同じ向きに回す */
+.turn #pvDlg{position:fixed;inset:50% auto auto 50%;margin:0;width:min(860px,94dvh);max-width:none;max-height:92vw;transform:translate(-50%,-50%) rotate(90deg)}
+.turn #pvDlg #pvRow{height:calc(92vw - 104px)}
 @media(prefers-reduced-motion:reduce){#flash,#toast{transition:none}}
 </style>
 </head>
@@ -187,11 +196,13 @@ header .btn,header #fsBtn{padding:0 7px}
 </dialog>
 
 <dialog id="pvDlg">
-  <div class="dh"><h2>最後に撮った写真</h2><button class="btn" id="pvClose" type="button">閉じる</button></div>
+  <div class="dh"><h2>撮った写真</h2><button class="btn" id="pvClose" type="button">閉じる</button></div>
   <div class="db">
-    <img id="pvImg" alt="撮影した写真">
+    <div id="pvRow" tabindex="0" role="group" aria-label="撮った写真。左右に動かすと前後の写真を見られます"></div>
+    <div id="pvNav"><button class="btn" id="pvPrev" type="button">‹ 前</button><span id="pvPos" role="status"></span><button class="btn" id="pvNext" type="button">次 ›</button></div>
     <div class="acts"><button class="btn pri" id="pvSave" type="button">もう一度保存</button></div>
     <p class="note" id="pvNote"></p>
+    <p class="note">最近の50回分を、見る用に小さくしてこのスマホの中に残しています。</p>
   </div>
 </dialog>
 
@@ -526,26 +537,95 @@ async function finish(canvas) {
   const want = st.shot;
   const plain = want === 'on' ? null : toJpeg(canvas);
   if (want !== 'off') drawBoard(canvas.getContext('2d'), canvas.width, canvas.height);
-  const [b, p] = await Promise.all([want === 'off' ? null : toJpeg(canvas), plain]);
+  const [b, p, v] = await Promise.all([want === 'off' ? null : toJpeg(canvas), plain, small(canvas)]);
   if ((want !== 'off' && !b) || (want !== 'on' && !p)) { toast('保存できませんでした。もう一度撮ってください'); return; }
   const old = shots;
   setTimeout(() => old.forEach(s => URL.revokeObjectURL(s.url)), 60000);
   shots = [[b, ''], [p, '_看板なし']].filter(v => v[0]).map(([blob, tag]) => ({url: URL.createObjectURL(blob), file: new File([blob], `${base}${tag}.jpg`, {type: 'image/jpeg'})}));
-  $('pvImg').src = shots[0].url;
-  $('pvNote').textContent = 'ファイル名：' + shots.map(s => s.file.name).join('、');
-  $('lastBtn').style.cssText = `visibility:visible;background-image:url(${shots[0].url})`;
+  remember(shots.map(s => s.file.name).join('、'), v || b || p);
   if (canStock) {
     try {
       await stock(shots);
-      $('pvSave').hidden = true;
+      again = false;
       toast('撮影しました（未保存）');
       return;
     } catch (e) {} // アプリの中に残せなかったときは、その場で保存してもらう
   }
-  $('pvSave').hidden = false;
+  again = true;
   keep();
 }
-let shots = [];
+let shots = [], again = false; // again：最後の写真を「もう一度保存」できるか
+
+// 撮った写真を見返すための控え。元の写真とは別に、小さくしてアプリの中（IndexedDB）に残す。古いものから消える
+const ALBUM = 50;
+let album = [], at = 0; // 古い順。at：いま見ている写真
+const small = c => {
+  const k = Math.min(1, 1600 / Math.max(c.width, c.height)), m = document.createElement('canvas');
+  m.width = Math.round(c.width * k); m.height = Math.round(c.height * k);
+  m.getContext('2d').drawImage(c, 0, 0, m.width, m.height);
+  return new Promise(r => m.toBlob(r, 'image/jpeg', .8));
+};
+let albumJob = Promise.resolve();
+const inAlbum = (mode, f) => new Promise((ok, ng) => {
+  const q = indexedDB.open('kanban-camera-album', 1);
+  q.onupgradeneeded = () => q.result.createObjectStore('p', {autoIncrement: true});
+  q.onerror = () => ng(q.error);
+  q.onsuccess = () => {
+    const d = q.result, t = d.transaction('p', mode), r = f(t.objectStore('p'));
+    t.oncomplete = () => { d.close(); ok(r && r.result); };
+    t.onerror = t.onabort = () => { d.close(); ng(t.error); };
+  };
+});
+function trim() {
+  while (album.length > ALBUM) URL.revokeObjectURL(album.shift().url);
+  if (album.length) $('lastBtn').style.cssText = `visibility:visible;background-image:url(${album[album.length - 1].url})`;
+}
+function remember(name, blob) {
+  album.push({name, url: URL.createObjectURL(blob)});
+  trim();
+  albumJob = albumJob.then(async () => {
+    const buf = await blob.arrayBuffer();
+    await inAlbum('readwrite', s => { s.add({name, buf}); });
+    const ids = await inAlbum('readonly', s => s.getAllKeys());
+    if (ids.length > ALBUM) await inAlbum('readwrite', s => { ids.slice(0, -ALBUM).forEach(id => s.delete(id)); });
+  }).catch(() => {}); // 残せなくても、閉じるまでは見られる
+}
+albumJob = albumJob.then(async () => {
+  const rows = await inAlbum('readonly', s => s.getAll());
+  album = [...rows.map(v => ({name: v.name, url: URL.createObjectURL(new Blob([v.buf], {type: 'image/jpeg'}))})), ...album];
+  trim();
+}).catch(() => {});
+
+// 写真は、見ているものとその両隣だけを読み込む
+function showAt(i) {
+  at = i;
+  [...$('pvRow').children].forEach((d, n) => {
+    const near = Math.abs(n - i) < 2;
+    if (near && !d.firstChild) { const m = new Image(); m.alt = '撮影した写真'; m.draggable = false; m.src = album[n].url; d.append(m); }
+    else if (!near && Math.abs(n - i) > 2) d.textContent = '';
+  });
+  $('pvPos').textContent = `${i + 1} / ${album.length}`;
+  $('pvPrev').disabled = i === 0;
+  $('pvNext').disabled = i === album.length - 1;
+  $('pvNote').textContent = 'ファイル名：' + album[i].name;
+  $('pvSave').hidden = !(again && i === album.length - 1);
+}
+function openView() {
+  if (!album.length || $('pvDlg').open) return;
+  $('pvRow').replaceChildren(...album.map(() => document.createElement('div')));
+  $('pvDlg').showModal();
+  showAt(album.length - 1);
+  $('pvRow').scrollLeft = $('pvRow').scrollWidth;
+}
+$('pvRow').addEventListener('scroll', () => {
+  const row = $('pvRow');
+  if (!$('pvDlg').open || !row.clientWidth) return;
+  const i = Math.max(0, Math.min(row.children.length - 1, Math.round(row.scrollLeft / row.clientWidth)));
+  if (i !== at) showAt(i);
+});
+const step = d => $('pvRow').scrollTo({left: (at + d) * $('pvRow').clientWidth, behavior: 'smooth'});
+$('pvPrev').addEventListener('click', () => step(-1));
+$('pvNext').addEventListener('click', () => step(1));
 
 $('shut').addEventListener('click', () => {
   const {vw, vh, rot, w, h} = frame();
@@ -594,7 +674,7 @@ async function keep() {
   const now = shots, files = now.map(s => s.file);
   if (IOS && navigator.canShare && navigator.canShare({files})) {
     try { await navigator.share({files}); $('pvDlg').close(); }
-    catch (e) { if (!$('pvDlg').open) $('pvDlg').showModal(); }
+    catch (e) { openView(); }
     return;
   }
   $('pvDlg').close();
@@ -674,7 +754,7 @@ if (canStock) {
 
 $('pvSave').addEventListener('click', keep);
 $('pvClose').addEventListener('click', () => $('pvDlg').close());
-$('lastBtn').addEventListener('click', () => $('pvDlg').showModal());
+$('lastBtn').addEventListener('click', openView);
 
 $('cornerBtn').addEventListener('click', () => { st.corner = (st.corner + 1) % 4; ui(); });
 $('sizeBtn').addEventListener('click', () => { st.size = (st.size + 1) % 3; ui(); });
@@ -740,7 +820,7 @@ document.addEventListener('visibilitychange', () => {
 
 // iPhone は横向きの固定ができないため、画面が縦のあいだはアプリごと回して横向きに見せる
 const upright = matchMedia('(orientation:portrait)');
-const wideRules = [...document.styleSheets[0].cssRules].filter(r => r.media && r.media.mediaText.includes('landscape') && !r.cssText.includes('#pvDlg')).map(r => [r, r.media.mediaText]);
+const wideRules = [...document.styleSheets[0].cssRules].filter(r => r.media && r.media.mediaText.includes('landscape')).map(r => [r, r.media.mediaText]);
 function setTurn() {
   turn = /iP(hone|od)/.test(navigator.userAgent) && upright.matches;
   document.documentElement.classList.toggle('turn', turn);
