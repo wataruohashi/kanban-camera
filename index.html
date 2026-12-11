@@ -77,6 +77,9 @@ dialog .btn.pri{background:var(--acc);border:0}
 .f .ttl{width:auto;justify-self:start;font-weight:700;background:#eef1ec}
 .f textarea{padding:8px 10px;resize:vertical}
 .add{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#xPrev{display:block;max-width:100%;max-height:46dvh;margin:auto;border-radius:8px}
+[hidden]{display:none!important}
 hr{border:0;border-top:1px solid #dde2dc;width:100%}
 .acts{display:flex;flex-wrap:wrap;gap:8px}
 .note{font-size:13px;color:#5a645c}
@@ -158,6 +161,7 @@ header .btn,header #fsBtn{padding:0 7px}
   <div class="r"><button class="btn" id="cornerBtn" type="button" aria-label="看板の位置"></button><button class="btn" id="sizeBtn" type="button" aria-label="看板の大きさ"></button></div>
 </div>
 <input type="file" id="fileIn" accept="image/*" capture="environment" hidden>
+<input type="file" id="pickIn" accept="image/*" multiple hidden>
 
 <dialog id="setDlg">
   <div class="dh"><h2>看板の内容</h2><button class="btn pri" id="setDone" type="button">完了</button></div>
@@ -172,6 +176,7 @@ header .btn,header #fsBtn{padding:0 7px}
     <div class="acts"><button class="btn" id="motoDel" type="button">追加した元請名を削除</button></div>
     <label class="f"><span>1回の撮影で保存する写真</span><select id="fShot"><option value="on">看板あり</option><option value="both">看板ありとなし（2枚）</option><option value="off">看板なし</option></select></label>
     <label class="f"><span>操作ボタンの位置</span><select id="fLeft"><option value="">右側（右利き用）</option><option value="1">左側（左利き用）</option></select></label>
+    <div class="acts"><button class="btn" id="pickBtn" type="button">保存済みの写真に看板を入れる</button></div>
     <p class="note" id="setNote" role="status">入力した内容は、次に開いたときも残ります。保存先はこのスマホの中だけです。</p>
     <p class="note" id="offNote">圏外で開く準備：まだです。電波のある場所で開いてください。</p>
   </div>
@@ -198,17 +203,20 @@ header .btn,header #fsBtn{padding:0 7px}
 </dialog>
 
 <dialog id="fixDlg">
-  <div class="dh"><h2>看板を訂正</h2><button class="btn" id="fixNo" type="button">やめる</button></div>
+  <div class="dh"><h2 id="xTitle"></h2><button class="btn" id="fixNo" type="button">やめる</button></div>
   <div class="db">
-    <p class="note">選び間違いや書き間違いを直すときに使います。元の写真はそのまま残り、直した写真を別に保存します。名前の最後に「_2」が付きます。</p>
+    <p class="note" id="xLead"></p>
+    <canvas id="xPrev"></canvas>
     <label class="f"><span>区分</span><select id="xStatus"></select></label>
     <label class="f"><span>セクター</span><select id="xSector"></select></label>
     <label class="f"><span>フリースペース</span><textarea id="xFree" rows="3"></textarea></label>
     <label class="f"><span id="xSiteT"></span><input id="xSite" autocomplete="off"></label>
     <label class="f"><span id="xNoT"></span><input id="xNo" autocomplete="off"></label>
     <label class="f"><span>元請名</span><select id="xMoto"></select></label>
+    <div class="two" id="xPos"><label class="f"><span>看板の位置</span><select id="xCorner"><option value="0">左上</option><option value="1">右上</option><option value="2">左下</option><option value="3">右下</option></select></label><label class="f"><span>看板の大きさ</span><select id="xSize"><option value="0">小</option><option value="1">中</option><option value="2">大</option></select></label></div>
     <p class="note" id="xDate"></p>
-    <div class="acts"><button class="btn pri" id="fixYes" type="button">訂正した写真を保存</button></div>
+    <label class="f" id="xDayBox"><span>撮影日（写真から分からないため、入れてください）</span><input type="date" id="xDay"></label>
+    <div class="acts"><button class="btn pri" id="fixYes" type="button"></button></div>
     <p class="note" id="xNote" role="status"></p>
   </div>
 </dialog>
@@ -304,7 +312,7 @@ function drawBoard(ctx, W, H, b = st) {
     ctx.fillText(fit(ctx, label, lw - p * 2, fs * .9, 700), x + lw / 2, cy);
     ctx.fillText(fit(ctx, value, bw - lw - p * 2, fs, 600), x + (lw + bw) / 2, cy);
   };
-  cell('日付', dateText(b.date), y + rh * .5);
+  cell('日付', b.date === null ? '' : dateText(b.date), y + rh * .5);
   cell(b.siteT, b.site.trim(), y + rh * 1.5);
   cell(b.noT, b.no.trim(), y + rh * 2.5);
   if (b.moto) {
@@ -549,17 +557,20 @@ function photoName(b = st, a = dateParts()) {
 }
 
 // 看板を描く前の写真（看板なし）と、描いた後の写真（看板あり）を作る
+const boardNow = (date = dateParts()) => {
+  const {siteT, noT, site, no, sector, moto, status, free, corner, size} = st;
+  return {siteT, noT, site, no, sector, moto, status, free, corner, size, date};
+};
 async function finish(canvas) {
   const base = photoName();
   const want = st.shot;
-  const {siteT, noT, site, no, sector, moto, status, free, corner, size} = st;
-  const data = {siteT, noT, site, no, sector, moto, status, free, corner, size, date: dateParts()};
+  const data = boardNow();
   const raw = toJpeg(canvas);
   if (want !== 'off') drawBoard(canvas.getContext('2d'), canvas.width, canvas.height);
   const [b, p, v, r] = await Promise.all([want === 'off' ? null : toJpeg(canvas), want === 'on' ? null : raw, small(canvas), raw]);
   if ((want !== 'off' && !b) || (want !== 'on' && !p)) { toast('保存できませんでした。もう一度撮ってください'); return; }
   setShots([[b, base], [p, base + '_看板なし']].filter(x => x[0]));
-  remember({name: shots.map(s => s.file.name).join('、'), ...(want !== 'off' && r ? {raw: newId(), data} : {})}, v || b || p, r);
+  remember({name: shots.map(s => s.file.name).join('、'), ...(r ? {raw: newId(), data} : {}), ...(want === 'off' ? {plain: true} : {})}, v || b || p, r);
   await deliver('撮影しました（未保存）');
 }
 function setShots(list) {
@@ -581,7 +592,7 @@ async function deliver(msg) {
     } catch (e) {} // アプリの中に残せなかったときは、その場で保存してもらう
   }
   again = true;
-  keep();
+  await keep();
 }
 let shots = [], again = false; // again：最後の写真を「もう一度保存」できるか
 
@@ -683,8 +694,9 @@ function showAt(i) {
   $('pvPrev').disabled = i === 0;
   $('pvNext').disabled = i === seen.length - 1;
   const info = () => {
-    $('pvNote').textContent = e.name ? 'ファイル名：' + e.name + (e.from ? `\n訂正前：${e.from}` : '') : '読み込んでいます…';
+    $('pvNote').textContent = e.name ? 'ファイル名：' + e.name + (e.from ? `\n元の写真：${e.from}` : '') : '読み込んでいます…';
     $('pvFix').hidden = !(e.raw && e.data);
+    $('pvFix').textContent = e.plain ? '看板を入れる' : '看板を訂正';
   };
   info();
   if (!e.name) need(e).then(() => { if (seen[at] === e) info(); });
@@ -834,52 +846,135 @@ if (canStock) {
   inTurn(loadStock).catch(() => {});
 }
 
-// 看板の訂正：看板を描く前の写真に、直した内容で看板を描き直す。日付と元の写真は変えない
+// 撮ったあとの写真に看板を描く。訂正（add が false）と、看板のない写真に入れる（add が true）で同じ画面を使う。
+// 日付は撮影日のまま変えない。元の写真も変えない
 const FIX = [['xStatus', 'status'], ['xSector', 'sector'], ['xFree', 'free'], ['xSite', 'site'], ['xNo', 'no'], ['xMoto', 'moto']];
-let fixing = null;
-$('pvFix').addEventListener('click', () => {
-  fixing = seen[at];
-  const d = fixing.data, withOld = (list, v) => v && !list.includes(v) ? [...list, v] : list;
+let work = null; // {add, items: [{blob 写真を返す関数, name, data, ver}], base 見本に使う写真}
+async function toCanvas(blob, max) {
+  const img = new Image();
+  img.src = URL.createObjectURL(blob);
+  try {
+    await img.decode();
+    const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return c;
+  } finally { URL.revokeObjectURL(img.src); }
+}
+const typed = data => {
+  const d = {...data};
+  for (const [id, k] of FIX) d[k] = $(id).value;
+  if (work.add) { d.corner = +$('xCorner').value; d.size = +$('xSize').value; }
+  if (!d.date && $('xDay').value) d.date = $('xDay').value.split('-').map(Number);
+  return d;
+};
+function preview() {
+  if (!work || !work.base) return;
+  const c = $('xPrev'), b = work.base, d = typed(work.items[0].data);
+  c.width = b.width; c.height = b.height;
+  c.getContext('2d').drawImage(b, 0, 0);
+  drawBoard(c.getContext('2d'), c.width, c.height, {...d, date: d.date || null});
+}
+function openBoard(items, add) {
+  work = {items, add, base: null};
+  const d = items[0].data, n = items.length, withOld = (list, v) => v && !list.includes(v) ? [...list, v] : list;
+  $('xTitle').textContent = add ? '看板を入れる' : '看板を訂正';
+  $('xLead').textContent = add
+    ? (n > 1 ? `選んだ${n}枚すべてに、同じ内容の看板を入れます（日付は写真ごと）。` : '') + '元の写真はそのまま残り、看板を入れた写真を別に保存します。名前の最後に「_2」が付きます。看板のない写真に使ってください。'
+    : '選び間違いや書き間違いを直すときに使います。元の写真はそのまま残り、直した写真を別に保存します。名前の最後に「_' + (items[0].ver + 1) + '」が付きます。';
+  $('fixYes').textContent = add ? (n > 1 ? `${n}枚に看板を入れて保存` : '看板を入れて保存') : '訂正した写真を保存';
   fill($('xStatus'), '選択してください', withOld(STATUS, d.status), d.status);
   fill($('xSector'), '選択してください', withOld(SECTOR, d.sector), d.sector);
   fill($('xMoto'), '選択してください', withOld(motoList(), d.moto), d.moto);
   $('xSiteT').textContent = d.siteT;
   $('xNoT').textContent = d.noT;
   for (const [id, k] of [['xFree', 'free'], ['xSite', 'site'], ['xNo', 'no']]) $(id).value = d[k];
-  $('xDate').textContent = `日付：${dateText(d.date)}　日付は変えられません。`;
+  $('xCorner').value = d.corner;
+  $('xSize').value = d.size;
+  $('xPos').hidden = $('xPrev').hidden = !add;
+  const days = [...new Set(items.filter(x => x.data.date).map(x => dateText(x.data.date)))];
+  const lost = items.filter(x => !x.data.date).length;
+  $('xDate').textContent = days.length ? `日付：${days.slice(0, 3).join('、')}${days.length > 3 ? ' ほか' : ''}　撮影日のため変えられません。` : '';
+  $('xDayBox').hidden = !lost;
+  $('xDay').value = '';
   $('xNote').textContent = '';
   $('fixDlg').showModal();
+  $('fixDlg').scrollTop = 0;
+  if (add) {
+    const now = work;
+    items[0].blob().then(b => toCanvas(b, 1000)).then(c => { if (work === now) { now.base = c; preview(); } }).catch(() => { $('xNote').textContent = 'この写真は開けませんでした。'; });
+  }
+}
+$('fixDlg').addEventListener('input', preview);
+$('pvFix').addEventListener('click', () => {
+  const e = seen[at];
+  openBoard([{blob: async () => {
+    await albumJob;
+    const buf = await inAlbum('readonly', s => s.get(e.raw), RAW);
+    return buf ? new Blob([buf], {type: 'image/jpeg'}) : null;
+  }, name: e.name.split('、')[0], data: e.data, ver: e.ver || (e.from ? 2 : 1)}], !!e.plain);
 });
 $('fixNo').addEventListener('click', () => $('fixDlg').close());
 $('fixYes').addEventListener('click', async () => {
-  const e = fixing, d = {...e.data};
-  for (const [id, k] of FIX) d[k] = $(id).value;
-  if (FIX.every(([, k]) => d[k] === e.data[k])) { $('xNote').textContent = 'まだ何も直していません。'; return; }
-  $('fixYes').disabled = true;
-  $('xNote').textContent = '作成しています…';
-  try {
-    await albumJob;
-    const buf = await inAlbum('readonly', s => s.get(e.raw), RAW);
-    if (!buf) { $('xNote').textContent = '元の写真が残っていないため、訂正できません。'; return; }
-    const img = new Image(), c = document.createElement('canvas');
-    img.src = URL.createObjectURL(new Blob([buf], {type: 'image/jpeg'}));
-    await img.decode();
-    c.width = img.naturalWidth; c.height = img.naturalHeight;
-    const ctx = c.getContext('2d');
-    ctx.drawImage(img, 0, 0);
-    URL.revokeObjectURL(img.src);
-    drawBoard(ctx, c.width, c.height, d);
-    const [b, v] = await Promise.all([toJpeg(c), small(c)]);
-    if (!b) throw 0;
-    const ver = (e.ver || (e.from ? 2 : 1)) + 1;
-    setShots([[b, photoName(d, d.date) + '_' + ver]]);
-    remember({name: shots[0].file.name, raw: newId(), data: d, from: e.name.split('、')[0], ver}, v || b, new Blob([buf]));
-    $('fixDlg').close();
-    $('pvDlg').close();
-    await deliver('訂正した写真を作りました（未保存）');
-  } catch (x) {
-    $('xNote').textContent = '訂正した写真を作れませんでした。もう一度押してください。';
-  } finally { $('fixYes').disabled = false; }
+  const {items, add} = work;
+  if (!add && FIX.every(([id, k]) => $(id).value === items[0].data[k])) { $('xNote').textContent = 'まだ何も直していません。'; return; }
+  if (items.some(x => !x.data.date) && !$('xDay').value) { $('xNote').textContent = '撮影日を入れてください。'; $('xDay').focus(); return; }
+  const jobs = items.map(x => ({...x, data: typed(x.data)}));
+  $('fixYes').disabled = $('fixNo').disabled = true;
+  let done = 0;
+  const bad = [], left = []; // left：作れなかった写真。もう一度押したときは、これだけをやり直す
+  for (const x of jobs) {
+    $('xNote').textContent = jobs.length > 1 ? `作成しています… ${done + bad.length + 1} / ${jobs.length}` : '作成しています…';
+    try {
+      const src = await x.blob();
+      if (!src) throw 0;
+      const c = await toCanvas(src, 4096);
+      const raw = await toJpeg(c);
+      drawBoard(c.getContext('2d'), c.width, c.height, x.data);
+      const [b, v] = await Promise.all([toJpeg(c), small(c)]);
+      if (!b) throw 0;
+      setShots([[b, photoName(x.data, x.data.date) + '_' + (x.ver + 1)]]);
+      remember({name: shots[0].file.name, raw: newId(), data: x.data, from: x.name, ver: x.ver + 1}, v || b, raw || src);
+      await deliver('写真を作りました（未保存）');
+      await albumJob;
+      done++;
+      if (jobs.length > 1) await new Promise(f => setTimeout(f, 400)); // 続けて保存すると落ちることがあるため少し空ける
+    } catch (x2) { bad.push(x.name); left.push(items[jobs.indexOf(x)]); }
+  }
+  $('fixYes').disabled = $('fixNo').disabled = false;
+  if (bad.length) { work.items = left; $('xNote').textContent = `${done}枚を作りました。次の写真は作れませんでした：${bad.join('、')}`; return; }
+  for (const id of ['fixDlg', 'pvDlg', 'setDlg']) $(id).close();
+  toast((add ? `看板を入れた写真を${done}枚` : '訂正した写真を') + (canStock ? '作りました（未保存）' : '保存しました'));
+});
+
+// 保存済みの写真を選んで看板を入れる。撮影日は、写真の名前→写真に記録された日時の順に探す
+const goodDay = (y, m, d) => y > 1999 && m > 0 && m < 13 && d > 0 && d < 32 ? [y, m, d] : null;
+async function shotDay(f) {
+  const n = f.name.match(/(?:^|\D)(20\d\d)(\d\d)(\d\d)(?=\D|$)/);
+  if (n && goodDay(+n[1], +n[2], +n[3])) return goodDay(+n[1], +n[2], +n[3]);
+  const t = new TextDecoder('latin1').decode(await f.slice(0, 262144).arrayBuffer());
+  const all = [...t.matchAll(/(20\d\d):(\d\d):(\d\d) \d\d:\d\d:\d\d/g)].map(v => v[0]).sort(); // 一番古いものが撮影日時
+  const e = all.length && all[0].match(/\d+/g).map(Number);
+  return e ? goodDay(e[0], e[1], e[2]) : null;
+}
+if (ANDROID) $('pickIn').accept = 'image/*,application/octet-stream'; // 画像だけにすると、写真の名前が分からない選択画面になるため
+$('pickBtn').addEventListener('click', () => { note(''); $('pickIn').click(); });
+$('pickIn').addEventListener('change', async e => {
+  const files = [...e.target.files].filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|hei[cf])$/i.test(f.name));
+  const any = e.target.files.length;
+  e.target.value = '';
+  if (!files.length) { if (any) note('写真を選んでください。'); return; }
+  // 写真の名前に区分やセクターが入っていて、選んだ写真すべてで同じなら、それを最初に入れておく
+  const same = list => { const v = files.map(f => f.name.split(/[_.]/).find(w => list.includes(w)) || ''); return v.every(x => x === v[0]) ? v[0] : ''; };
+  const status = same(STATUS), sector = same(SECTOR);
+  const items = [];
+  for (const f of files) {
+    const data = boardNow(await shotDay(f).catch(() => null));
+    if (status) data.status = status;
+    if (sector) data.sector = sector;
+    items.push({blob: async () => f, name: f.name, data, ver: 1});
+  }
+  openBoard(items, true);
 });
 $('pvSave').addEventListener('click', keep);
 $('pvClose').addEventListener('click', () => $('pvDlg').close());
