@@ -24,6 +24,7 @@ body{display:flex;flex-direction:column;height:100dvh;padding:env(safe-area-inse
 header{display:grid;order:2;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;padding:6px 8px;background:var(--bg)}
 header h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 header select{width:100%;height:44px;border-radius:10px;background:#1c2620;color:var(--ink);border:1px solid #ffffff33;padding:0 6px}
+header #secQ{padding:0 4px;font-size:15px}
 header .btn{padding:0 12px}
 header #fsBtn{padding:0 8px;font-size:14px;border-color:var(--acc);color:var(--acc)}
 button,select,input,textarea{font:inherit;font-size:16px}
@@ -40,7 +41,22 @@ button,select,input,textarea{font:inherit;font-size:16px}
 .quick{display:none;flex-direction:column;gap:6px;order:1;padding:6px 8px 0;background:var(--bg)}
 .quick:focus-within{display:flex}
 @media(min-height:830px),(orientation:landscape) and (min-height:345px){.quick{display:flex}}
-.quick select{flex:none;width:100%;height:44px;border-radius:10px;background:#1c2620;color:var(--ink);border:1px solid #ffffff33;padding:0 6px}
+/* 区分：変え忘れに気づけるよう、シャッターのすぐそばに大きく色付きで出す */
+.stat{order:-1;padding:0 8px 6px;background:var(--bg)}
+#stSel,.sb{--c:#1c2620;--t:#f3f5f2;background:var(--c);color:var(--t);font-weight:700;border-radius:10px;cursor:pointer}
+#stSel{display:block;width:100%;height:48px;padding:0 10px;font-size:21px;text-align:center;text-align-last:center;border:2px dashed #ffffff80}
+#stSel option{background:#fff;color:#1a1f1c;font-size:16px}
+#stSel:not([data-s=""]){border:2px solid #fff}
+[data-s="施工前"]{--c:#1c64c8!important;--t:#fff!important}
+[data-s="施工中"]{--c:#f2c230!important;--t:#1b1b1b!important}
+[data-s="施工後"]{--c:#1b7f45!important;--t:#fff!important}
+[data-s="撤去品"]{--c:#c22f2f!important;--t:#fff!important}
+[data-s="検収"]{--c:#7546bd!important;--t:#fff!important}
+.sb{min-height:52px;border:0;font-size:18px;padding:0 8px}
+.sb.big{min-height:60px;font-size:21px}
+.sb:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+#stList{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px}
+#stWhy{white-space:pre-line}
 .quick textarea{display:block;width:100%;height:64px;padding:7px 10px;border-radius:10px;border:1px solid #ffffff33;background:#1c2620;color:var(--ink);line-height:1.4;resize:none}
 .quick textarea::placeholder{color:#a9b5ac}
 #toast{position:absolute;left:50%;top:107px;transform:translateX(-50%);padding:8px 18px;border-radius:99px;background:#0e1411e6;color:#fff;font-weight:700;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .2s}
@@ -95,24 +111,25 @@ hr{border:0;border-top:1px solid #dde2dc;width:100%}
 #pvNote{overflow-wrap:anywhere;white-space:pre-line}
 /* スマホ横向き：左にカメラ、右に操作ボタン */
 @media(orientation:landscape) and (max-height:600px){
-body{display:grid;grid-template-columns:minmax(0,1fr) 216px;grid-template-rows:auto minmax(0,1fr) auto auto;background:var(--bg)}
-#stage{grid-column:1;grid-row:1/5}
+body{display:grid;grid-template-columns:minmax(0,1fr) 216px;grid-template-rows:auto auto minmax(0,1fr) auto auto;background:var(--bg)}
+#stage{grid-column:1;grid-row:1/6}
 /* 最後の写真の小さな画像と重ならないよう、狭い画面では真ん中より横へ寄せる */
 #stockBtn{left:max(50%,236px)}
 .lefty #stockBtn{left:min(50%,100% - 236px)}
 #toast{top:64px;left:max(50%,284px)}
 .lefty #toast{left:min(50%,100% - 284px)}
-.tools{grid-column:2;grid-row:3}
-.quick{grid-column:2;grid-row:2;padding:0 8px}
+.stat{grid-column:2;grid-row:2}
+.tools{grid-column:2;grid-row:4}
+.quick{grid-column:2;grid-row:3;padding:0 8px}
 .quick textarea{flex:1;height:auto;min-height:48px}
-header{grid-column:2;grid-row:4}
+header{grid-column:2;grid-row:5}
 header .btn,header #fsBtn{padding:0 7px}
 .bar{grid-column:2;grid-row:1}
 .bar .l,.bar .r{flex-direction:column}
 .bar .r{align-items:flex-end}
 .lefty body{grid-template-columns:216px minmax(0,1fr)}
 .lefty #stage{grid-column:2}
-.lefty .quick,.lefty .tools,.lefty header,.lefty .bar{grid-column:1}
+.lefty .stat,.lefty .quick,.lefty .tools,.lefty header,.lefty .bar{grid-column:1}
 .lefty .bar .l{align-items:flex-end}
 .lefty .bar .r{align-items:flex-start}
 }
@@ -123,8 +140,9 @@ header .btn,header #fsBtn{padding:0 7px}
 }
 /* iPhone：Webアプリから横向きに固定できないため、縦のままの画面ではアプリごと90度回す（iPhoneの上側を左にして持つ向き） */
 .turn body{position:fixed;top:0;left:100vw;width:100dvh;height:100vw;transform:rotate(90deg);transform-origin:0 0;padding:env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) env(safe-area-inset-top)}
-/* 撮った写真の画面も、アプリと同じ向きに回す */
+/* 撮った写真と区分の確認の画面も、アプリと同じ向きに回す */
 .turn #pvDlg{position:fixed;inset:50% auto auto 50%;margin:0;width:min(860px,94dvh);max-width:none;max-height:92vw;transform:translate(-50%,-50%) rotate(90deg)}
+.turn #stDlg{position:fixed;inset:50% auto auto 50%;margin:0;width:min(560px,94dvh);max-width:none;max-height:92vw;transform:translate(-50%,-50%) rotate(90deg)}
 .turn #pvDlg #pvRow{height:calc(92vw - 104px)}
 @media(prefers-reduced-motion:reduce){#flash,#toast{transition:none}}
 </style>
@@ -132,11 +150,11 @@ header .btn,header #fsBtn{padding:0 7px}
 <body>
 <header>
   <h1>看板カメラ</h1>
-  <select id="stSel" aria-label="検収・施工前などの区分"></select>
+  <select id="secQ" aria-label="セクターを選ぶ"></select>
   <button class="btn" id="setBtn" type="button">編集</button>
   <button class="btn" id="fsBtn" type="button" hidden>全画面</button>
 </header>
-<div class="quick"><select id="secQ" aria-label="セクターを選ぶ"></select><textarea id="freeQ" aria-label="フリースペース" placeholder="フリースペース"></textarea></div>
+<div class="quick"><textarea id="freeQ" aria-label="フリースペース" placeholder="フリースペース"></textarea></div>
 <div class="tools">
   <button class="btn" id="swapBtn" type="button" aria-label="操作ボタンの左右を入れ替える">⇄<br>左右</button>
   <button class="btn" id="frontBtn" type="button" aria-label="インカメラに切り替える" aria-pressed="false">イン<br>カメラ</button>
@@ -160,6 +178,7 @@ header .btn,header #fsBtn{padding:0 7px}
   <button id="shut" type="button" aria-label="撮影"></button>
   <div class="r"><button class="btn" id="cornerBtn" type="button" aria-label="看板の位置"></button><button class="btn" id="sizeBtn" type="button" aria-label="看板の大きさ"></button></div>
 </div>
+<div class="stat"><select id="stSel" aria-label="検収・施工前などの区分"></select></div>
 <input type="file" id="fileIn" accept="image/*" capture="environment" hidden>
 <input type="file" id="pickIn" accept="image/*" multiple hidden>
 
@@ -179,6 +198,16 @@ header .btn,header #fsBtn{padding:0 7px}
     <div class="acts"><button class="btn" id="pickBtn" type="button">保存済みの写真に看板を入れる</button></div>
     <p class="note" id="setNote" role="status">入力した内容は、次に開いたときも残ります。保存先はこのスマホの中だけです。</p>
     <p class="note" id="offNote">圏外で開く準備：まだです。電波のある場所で開いてください。</p>
+  </div>
+</dialog>
+
+<dialog id="stDlg">
+  <div class="dh"><h2>区分の確認</h2><button class="btn" id="stNo" type="button">撮り直す</button></div>
+  <div class="db">
+    <p id="stWhy"></p>
+    <button class="sb big" id="stYes" type="button"></button>
+    <p class="note">違うときは、正しい区分を押してください。</p>
+    <div id="stList"></div>
   </div>
 </dialog>
 
@@ -561,7 +590,47 @@ const boardNow = (date = dateParts()) => {
   const {siteT, noT, site, no, sector, moto, status, free, corner, size} = st;
   return {siteT, noT, site, no, sector, moto, status, free, corner, size, date};
 };
+// 区分の変え忘れを防ぐ確認。st.last：最後に撮ったとき、または区分を選んだときの様子
+const GAP = 30 * 60000;
+const nowMark = () => { const d = new Date(Date.now()); return {t: +d, day: d.toDateString(), site: st.site, sector: st.sector}; };
+function whyAsk() {
+  const a = st.last, b = nowMark();
+  if (!a || a.day !== b.day) return '今日の最初の1枚です。';
+  if (a.site !== b.site) return `${st.siteT}が変わりました。`;
+  if (a.sector !== b.sector) return 'セクターが変わりました。';
+  return Math.abs(b.t - a.t) >= GAP ? '前の撮影から時間があきました。' : '';
+}
+let held = null, heldAt = 0; // 確認の答えを待っている写真
+function take(canvas) {
+  const why = whyAsk();
+  if (!why) { finish(canvas); return; }
+  held = canvas;
+  heldAt = Date.now();
+  $('stWhy').textContent = why + '写真は撮れています。\n' + (st.status ? '区分はこのままでよいですか？' : '区分が選ばれていません。');
+  $('stYes').textContent = st.status ? `「${st.status}」のまま保存` : '区分なしで保存';
+  $('stYes').dataset.s = st.status;
+  $('stList').replaceChildren(...STATUS.filter(n => n !== st.status).map(n => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'sb'; b.textContent = b.dataset.s = n;
+    b.addEventListener('click', () => answer(n));
+    return b;
+  }));
+  $('stDlg').showModal();
+}
+function answer(status) {
+  if (!held || Date.now() - heldAt < 500) return; // シャッターの2度押しで答えてしまうのを防ぐ
+  const c = held;
+  held = null;
+  $('stDlg').close();
+  if (st.status !== status) { st.status = status; ui(); }
+  finish(c);
+}
+$('stYes').addEventListener('click', () => answer(st.status));
+$('stNo').addEventListener('click', () => { if (Date.now() - heldAt >= 500) $('stDlg').close(); });
+$('stDlg').addEventListener('close', () => { if (held) { held = null; toast('保存していません。もう一度撮ってください'); } });
 async function finish(canvas) {
+  st.last = nowMark();
+  save();
   const base = photoName();
   const want = st.shot;
   const data = boardNow();
@@ -732,7 +801,7 @@ $('shut').addEventListener('click', () => {
   ctx.drawImage(vid, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, vw, vh);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   const f = $('flash'); f.style.opacity = '.8'; setTimeout(() => f.style.opacity = '0', 80);
-  finish(c);
+  take(c);
 });
 
 $('fileBtn').addEventListener('click', () => $('fileIn').click());
@@ -747,7 +816,7 @@ $('fileIn').addEventListener('change', e => {
     const ctx = c.getContext('2d');
     ctx.drawImage(img, 0, 0, c.width, c.height);
     URL.revokeObjectURL(img.src);
-    finish(c);
+    take(c);
   };
   img.src = URL.createObjectURL(file);
   e.target.value = '';
@@ -991,7 +1060,7 @@ const fill = (sel, first, list, val) => {
 };
 const note = t => { $('setNote').textContent = t; };
 
-$('stSel').addEventListener('change', e => { st.status = e.target.value; ui(); });
+$('stSel').addEventListener('change', e => { st.status = e.target.value; st.last = nowMark(); ui(); }); // 自分で選んだ直後は確認を出さない
 for (const [id, other] of [['free', 'freeQ'], ['freeQ', 'free']]) $(id).addEventListener('input', e => { st.free = $(other).value = e.target.value; ui(false); });
 for (const id of ['secQ', 'fSec']) $(id).addEventListener('change', e => { st.sector = e.target.value; ui(); });
 $('fDate').addEventListener('input', e => { dateSel = e.target.value; ui(false); });
@@ -1071,7 +1140,8 @@ function ui(all = true) {
   $('cornerBtn').innerText = '位置\n' + CORNERS[st.corner];
   $('sizeBtn').innerText = '大きさ\n' + SIZES[st.size];
   if (all) {
-    fill($('stSel'), '区分', STATUS, st.status);
+    fill($('stSel'), '区分を選ぶ', STATUS, st.status);
+    $('stSel').dataset.s = st.status;
     fill($('fMoto'), '選択してください', motoList(), st.moto);
     $('free').value = $('freeQ').value = st.free;
     fill($('secQ'), 'セクター', SECTOR, st.sector);
