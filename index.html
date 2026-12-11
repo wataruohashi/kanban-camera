@@ -16,12 +16,12 @@
    IDEA: 工事用の小黒板をカメラ画面の隅に置く
    PICTURE: カメラ映像そのものと、右下の緑の黒板
    COLOUR and TYPE: 黒地＋黒板グリーン＋安全標識の黄色 / システム日本語ゴシック
-   LAYOUT: 上に小さな見出し、中央にカメラ、下にシャッター */
+   LAYOUT: 上にシャッター、中央にカメラ、下にメニュー */
 :root{--bg:#0e1411;--ink:#f3f5f2;--acc:#f2c230;--panel:#f7f8f5;--pink:#1a1f1c;--line:#c9d0c8}
 *{box-sizing:border-box;margin:0;min-width:0}
 html,body{height:100%;background:#000;color:var(--ink);font:16px/1.5 system-ui,"Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif}
 body{display:flex;flex-direction:column;height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);overflow:hidden}
-header{display:grid;grid-template-columns:minmax(0,1fr) 92px auto auto;gap:6px;padding:6px 8px;background:var(--bg)}
+header{display:grid;order:2;grid-template-columns:minmax(0,1fr) 92px auto auto;gap:6px;padding:6px 8px;background:var(--bg)}
 header h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 header select{width:100%;height:44px;border-radius:10px;background:#1c2620;color:var(--ink);border:1px solid #ffffff33;padding:0 6px}
 header .btn{padding:0 12px}
@@ -37,7 +37,7 @@ button,select,input,textarea{font:inherit;font-size:16px}
 #msg p{max-width:26em;color:#cfd6cf}
 #flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
 /* 撮影画面のフリースペース欄：カメラを小さくせずに置ける高さがあるときだけ出す（打ち込み中は消さない） */
-.quick{display:none;flex-direction:column;gap:6px;padding:0 8px 6px;background:var(--bg)}
+.quick{display:none;flex-direction:column;gap:6px;order:1;padding:6px 8px 0;background:var(--bg)}
 .quick:focus-within{display:flex}
 @media(min-height:830px),(orientation:landscape) and (min-height:345px){.quick{display:flex}}
 .quick select{flex:none;width:100%;height:44px;border-radius:10px;background:#1c2620;color:var(--ink);border:1px solid #ffffff33;padding:0 6px}
@@ -47,10 +47,13 @@ button,select,input,textarea{font:inherit;font-size:16px}
 #toast.on{opacity:1}
 #stockBtn{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:1;white-space:nowrap;box-shadow:0 2px 8px #0008}
 #stockBtn:not([hidden])~#toast{top:64px}
-#swapBtn{position:absolute;left:8px;top:8px;min-width:58px;min-height:52px;padding:0 6px;font-size:14px;line-height:1.35;background:#0e1411cc}
+#frontBtn.on{background:var(--acc);color:#1b1b1b;font-weight:700}
+#swapBtn,#frontBtn{position:absolute;left:8px;top:8px;min-width:58px;min-height:52px;padding:0 6px;font-size:14px;line-height:1.35;background:#0e1411cc}
 #wideBtn.on{background:var(--acc);color:#1b1b1b;font-weight:700}
+#frontBtn{left:72px}
 .lefty #lastBtn,.lefty #swapBtn{left:auto;right:8px}
-.bar{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;padding:6px 8px;background:var(--bg)}
+.lefty #frontBtn{left:auto;right:72px}
+.bar{display:grid;order:-1;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;padding:6px 8px;background:var(--bg)}
 .bar .l,.bar .r{display:flex;gap:6px}
 .bar .r{justify-content:flex-end}
 /* 左利き用：操作ボタンを左側に置く */
@@ -83,13 +86,13 @@ hr{border:0;border-top:1px solid #dde2dc;width:100%}
 @media(orientation:landscape) and (max-height:600px){
 body{display:grid;grid-template-columns:minmax(0,1fr) 216px;grid-template-rows:auto minmax(0,1fr) auto;background:var(--bg)}
 #stage{grid-column:1;grid-row:1/4}
-.quick{grid-column:2;grid-row:2}
+.quick{grid-column:2;grid-row:2;padding:0 8px}
 .quick textarea{flex:1;height:auto;min-height:48px}
-header{grid-column:2;grid-row:1;grid-template-columns:minmax(0,1fr) auto}
+header{grid-column:2;grid-row:3;grid-template-columns:minmax(0,1fr) auto}
 header #motoSel{order:-2}
 header #fsBtn{order:-1}
 header:has(#fsBtn[hidden]) #motoSel{grid-column:1/3}
-.bar{grid-column:2;grid-row:3}
+.bar{grid-column:2;grid-row:1}
 .bar .l,.bar .r{flex-direction:column}
 .bar .r{align-items:flex-end}
 .lefty body{grid-template-columns:216px minmax(0,1fr)}
@@ -123,6 +126,7 @@ header:has(#fsBtn[hidden]) #motoSel{grid-column:1/3}
   <canvas id="ov"></canvas>
   <div id="flash"></div>
   <button class="btn" id="swapBtn" type="button" aria-label="操作ボタンの左右を入れ替える">⇄<br>左右</button>
+  <button class="btn" id="frontBtn" type="button" aria-label="インカメラに切り替える" aria-pressed="false">イン<br>カメラ</button>
   <button id="lastBtn" type="button" aria-label="最後に撮った写真を見る"></button>
   <button class="btn pri" id="stockBtn" type="button" hidden></button>
   <div id="toast" role="status"></div>
@@ -329,7 +333,7 @@ async function setZoom(z) {
   do {
     want = Math.min(hwMax, zoom);
     try {
-      await track.applyConstraints({...CAM, advanced: [{zoom: want}]});
+      await track.applyConstraints({...camSet(), advanced: [{zoom: want}]});
       hw = track.getSettings().zoom || want;
     } catch (e) { hwMin = hwMax = hw = 1; zoom = Math.max(1, zoom); break; }
   } while (want !== Math.min(hwMax, zoom));
@@ -372,7 +376,7 @@ function layout() {
   const w = f.w * s, h = f.h * s, k = crop();
   const cx = (W - w / k) / 2, cy = (H - h / k) / 2;
   Object.assign(vid.style, f.rot
-    ? {inset: `${(H - W) / 2}px auto auto ${(W - H) / 2}px`, width: H + 'px', height: W + 'px', transform: `rotate(-90deg) scale(${k})`, clipPath: `inset(${cx}px ${cy}px)`}
+    ? {inset: `${(H - W) / 2}px auto auto ${(W - H) / 2}px`, width: H + 'px', height: W + 'px', transform: `rotate(${front ? 90 : -90}deg) scale(${k})`, clipPath: `inset(${cx}px ${cy}px)`}
     : {inset: '', width: '', height: '', transform: `scale(${k})`, clipPath: `inset(${cy}px ${cx}px)`});
   Object.assign(ov.style, {display: 'block', left: (W - w) / 2 + 'px', top: (H - h) / 2 + 'px', width: w + 'px', height: h + 'px'});
   if (ov.width !== f.w || ov.height !== f.h) { ov.width = f.w; ov.height = f.h; }
@@ -397,6 +401,8 @@ function showMsg(text, retry) {
 }
 
 const CAM = {facingMode: {ideal: 'environment'}, width: {ideal: 1920}, height: {ideal: 1440}};
+let front = false; // インカメラ（画面側のカメラ）を使っているか
+const camSet = () => ({...CAM, facingMode: {ideal: front ? 'user' : 'environment'}});
 // 広角：カメラ本体の倍率が1倍より下げられる機種はそれを使い、できない機種は背面の別のレンズに切り替える。
 // Android はレンズの種類が分からないことがあるため、そのときは順番に切り替えてもらう
 let lenses = [], lens = 0, lensKnown = false, badLens = new Set(), camRun = 0; // lens：0＝標準、1以降＝lenses[lens - 1]
@@ -407,12 +413,13 @@ const ANDROID = /Android/.test(navigator.userAgent);
 let byApp = false, backFromApp = false;
 function wideUi() {
   const byZoom = hwMin < .95 && !lens;
-  byApp = ANDROID && !!track && !byZoom && !lenses.length;
+  byApp = ANDROID && !front && !!track && !byZoom && !lenses.length;
   $('wideBtn').hidden = !byZoom && !lenses.length && !byApp;
   $('wideBtn').classList.toggle('on', wideOn());
   $('wideBtn').innerText = byApp ? '広角で\n撮る' : byZoom || lensKnown ? '広角\n' + (wideOn() ? 'オン' : 'オフ') : 'レンズ\n' + (lens ? lens + 1 : '標準');
 }
 async function findLenses() {
+  if (front) { lenses = []; return; } // 広角レンズがあるのは背面だけ
   const main = track.getSettings().deviceId;
   const all = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput' && d.deviceId && d.deviceId !== main && !badLens.has(d.deviceId) && !/front|前面/i.test(d.label));
   const wide = all.find(d => /超広角|ultra.?wide/i.test(d.label));
@@ -428,7 +435,13 @@ $('wideBtn').addEventListener('click', () => {
   lens = (lens + 1) % (lenses.length + 1);
   startCam();
 });
+function frontUi() {
+  $('frontBtn').classList.toggle('on', front);
+  $('frontBtn').setAttribute('aria-pressed', front);
+}
+$('frontBtn').addEventListener('click', () => { front = !front; lens = 0; lenses = []; startCam(); });
 async function startCam() {
+  frontUi();
   const run = ++camRun;
   showMsg('カメラを起動しています…', false);
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -436,15 +449,16 @@ async function startCam() {
     return;
   }
   // 切り替え中に前のレンズの映像を撮ってしまわないよう、シャッターを止めておく
-  $('shut').disabled = $('wideBtn').disabled = true;
+  $('shut').disabled = $('wideBtn').disabled = $('frontBtn').disabled = true;
   if (vid.srcObject) { vid.srcObject.getTracks().forEach(t => t.stop()); vid.srcObject = null; }
   try {
     const {facingMode, ...size} = CAM;
-    const s = await navigator.mediaDevices.getUserMedia({audio: false, video: lens ? {...size, deviceId: {exact: lenses[lens - 1]}} : CAM});
+    const s = await navigator.mediaDevices.getUserMedia({audio: false, video: lens ? {...size, deviceId: {exact: lenses[lens - 1]}} : camSet()});
     if (run !== camRun) { s.getTracks().forEach(t => t.stop()); return; }
     vid.srcObject = s;
     await vid.play().catch(() => {});
     if (run !== camRun) return;
+    if (front && s.getVideoTracks()[0].getSettings().facingMode === 'environment') { front = false; frontUi(); toast('インカメラが見つかりませんでした'); }
     readTrack();
     if (!lens) await findLenses().catch(() => { lenses = []; });
     wideUi();
@@ -458,9 +472,15 @@ async function startCam() {
       startCam();
       return;
     }
+    if (front) { // インカメラが使えないときは、外側のカメラに戻す
+      front = false;
+      toast('インカメラを使えませんでした');
+      startCam();
+      return;
+    }
     showMsg('カメラを使えませんでした。ブラウザでカメラの使用を許可してから、もう一度お試しください。', true);
   } finally {
-    if (run === camRun) $('shut').disabled = $('wideBtn').disabled = false;
+    if (run === camRun) $('shut').disabled = $('wideBtn').disabled = $('frontBtn').disabled = false;
   }
 }
 
@@ -515,7 +535,7 @@ $('shut').addEventListener('click', () => {
   c.width = w; c.height = h;
   const ctx = c.getContext('2d');
   const k = crop(), sw = vw / k, sh = vh / k;
-  if (rot) { ctx.translate(0, h); ctx.rotate(-Math.PI / 2); }
+  if (rot && front) { ctx.translate(w, 0); ctx.rotate(Math.PI / 2); } else if (rot) { ctx.translate(0, h); ctx.rotate(-Math.PI / 2); }
   ctx.drawImage(vid, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, vw, vh);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   const f = $('flash'); f.style.opacity = '.8'; setTimeout(() => f.style.opacity = '0', 80);
