@@ -57,23 +57,25 @@ button,select,input,textarea{font:inherit;font-size:16px}
 .sb:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
 #stList{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px}
 #stWhy{white-space:pre-line}
+#stTitle{outline:0}
 /* 見出しの切り替え：現場によって変わるため、一番目立たせる */
 #stHead{display:grid;gap:8px;padding:10px 12px;border:4px solid var(--acc);border-radius:12px;background:#fff6d6}
 #stHead p{font-weight:700}
-#stHeads{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px 14px}
-.hd{display:grid;grid-template-columns:minmax(max-content,1fr) minmax(0,1fr);gap:6px;align-content:start}
+#stForm{display:grid;gap:10px}
+.hds{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px 14px}
+.hd{display:grid;gap:6px;align-content:start}
+.hd div{display:grid;grid-template-columns:minmax(max-content,1fr) minmax(0,1fr);gap:6px}
 .hd button{white-space:nowrap;min-height:46px;padding:0 4px;border-radius:10px;border:2px solid #8a938c;background:#fff;color:var(--pink);font-size:15px;font-weight:700;cursor:pointer}
 .hd button[aria-pressed="true"]{background:#1f4a36;border-color:#1f4a36;color:#fff}
 .hd button:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
-.hd span{grid-column:1/3;font-weight:700;overflow-wrap:anywhere}
-.hd span.none{color:#b02a2a}
-#stGo{display:flex;flex-wrap:wrap;gap:8px}
-#stEdit{flex:1 1 170px}
-#stYes{flex:2 1 290px}
-#stInfo{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:0;padding:10px 12px;border-radius:8px;background:#fff;border:1px solid var(--line)}
-#stInfo dt{font-size:14px;font-weight:700;color:#5a645c}
-#stInfo dd{margin:0;font-weight:700;overflow-wrap:anywhere;white-space:pre-line}
-#stInfo dd.none{color:#b02a2a}
+.hd input{width:100%;min-height:44px;border:1px solid #8a938c;border-radius:8px;padding:0 10px;background:#fff;color:var(--pink);font-weight:700}
+.hd input::placeholder{color:#b02a2a;opacity:1}
+#hStatus{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:6px}
+#hStatus .sb{min-height:46px;font-size:16px;padding:0 4px;border:3px solid var(--c)}
+#hStatus .sb[aria-pressed="false"]{background:#fff;color:var(--pink)}
+#stYes{width:100%}
+/* 内容の確認では項目が多いため、保存のボタンをいつも下に出しておく */
+#stDlg.day #stGo{position:sticky;bottom:0;z-index:1;margin:0 -16px -18px;padding:8px 16px 10px;background:var(--panel);border-top:1px solid #dde2dc}
 .quick textarea{display:block;width:100%;height:64px;padding:7px 10px;border-radius:10px;border:1px solid #ffffff33;background:#1c2620;color:var(--ink);line-height:1.4;resize:none}
 .quick textarea::placeholder{color:#a9b5ac}
 #toast{position:absolute;left:50%;top:107px;transform:translateX(-50%);padding:8px 18px;border-radius:99px;background:#0e1411e6;color:#fff;font-weight:700;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .2s}
@@ -155,12 +157,10 @@ header .btn,header #fsBtn{padding:0 7px}
 #stDlg{width:min(720px,94vw)}
 #stDlg .dh{padding:5px 16px}
 #stDlg .db{gap:7px;padding:7px 16px 12px}
-#stInfo{grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);padding:4px 10px;gap:2px 12px}
 #stHead{padding:6px 10px;gap:4px}
 #stHead br{display:none}
-.hd{gap:2px 6px}
-.hd span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#stInfo dd{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hd{gap:5px}
+#stDlg.day #stGo{margin-bottom:-12px;padding:6px 16px 8px}
 #stDlg .sb{min-height:46px}
 #stDlg .sb.big{min-height:50px}
 #pvDlg .db{grid-template-columns:minmax(0,1fr) 190px;grid-template-rows:auto auto auto 1fr;align-items:start}
@@ -170,7 +170,7 @@ header .btn,header #fsBtn{padding:0 7px}
 .turn body{position:fixed;top:0;left:100vw;width:100dvh;height:100vw;transform:rotate(90deg);transform-origin:0 0;padding:env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) env(safe-area-inset-top)}
 /* 撮った写真と区分の確認の画面も、アプリと同じ向きに回す */
 .turn #pvDlg{position:fixed;inset:50% auto auto 50%;margin:0;width:min(860px,94dvh);max-width:none;max-height:92vw;transform:translate(-50%,-50%) rotate(90deg)}
-.turn #stDlg{position:fixed;inset:50% auto auto 50%;margin:0;width:min(720px,94dvh);max-width:none;max-height:92vw;transform:translate(-50%,-50%) rotate(90deg)}
+.turn #stDlg:not(.day){position:fixed;inset:50% auto auto 50%;margin:0;width:min(720px,94dvh);max-width:none;max-height:92vw;transform:translate(-50%,-50%) rotate(90deg)}
 .turn #pvDlg #pvRow{height:calc(92vw - 104px)}
 @media(prefers-reduced-motion:reduce){#flash,#toast{transition:none}}
 </style>
@@ -230,13 +230,26 @@ header .btn,header #fsBtn{padding:0 7px}
 </dialog>
 
 <dialog id="stDlg">
-  <div class="dh"><h2 id="stTitle"></h2><button class="btn" id="stNo" type="button">撮り直す</button></div>
+  <div class="dh"><h2 id="stTitle" tabindex="-1"></h2><button class="btn" id="stNo" type="button">撮り直す</button></div>
   <div class="db">
     <p id="stWhy"></p>
-    <div id="stHead"><p>見出しは、この現場に合っていますか？<br>違うときは、正しい方を押してください。</p><div id="stHeads"></div></div>
-    <dl id="stInfo"></dl>
-    <div id="stGo"><button class="btn" id="stEdit" type="button">看板の内容を直す</button><button class="sb big" id="stYes" type="button"></button></div>
-    <p class="note" id="stOther"></p>
+    <div id="stForm">
+      <div id="stHead"><p>見出しは、この現場に合っていますか？<br>違うときは、正しい方を押してください。</p>
+        <div class="hds">
+          <div class="hd"><div id="hSiteT"></div><input id="hSite" autocomplete="off" placeholder="未入力"></div>
+          <div class="hd"><div id="hNoT"></div><input id="hNo" autocomplete="off" placeholder="未入力"></div>
+        </div>
+      </div>
+      <div class="f"><span>区分</span><div id="hStatus" role="group" aria-label="区分"></div></div>
+      <div class="hds">
+        <label class="f"><span>セクター</span><select id="hSector"></select></label>
+        <label class="f"><span>元請名</span><select id="hMoto"></select></label>
+      </div>
+      <label class="f"><span>フリースペース</span><textarea id="hFree" rows="2"></textarea></label>
+      <div class="acts"><button class="btn" id="stEdit" type="button">一覧にない元請名を追加する</button></div>
+    </div>
+    <div id="stGo"><button class="sb big" id="stYes" type="button"></button></div>
+    <p class="note" id="stOther">違うときは、正しい区分を押してください。</p>
     <div id="stList"></div>
   </div>
 </dialog>
@@ -643,58 +656,53 @@ function take(canvas) {
 }
 function showAsk() {
   const day = heldWhy === 'day';
+  $('stDlg').classList.toggle('day', day);
   $('stTitle').textContent = day ? '看板の内容の確認' : '区分の確認';
   $('stWhy').textContent = day
-    ? '日付が変わりました（写真は撮れています）。看板の内容を確かめてください。'
+    ? '日付が変わりました（写真は撮れています）。違うところは、ここで直せます。'
     : heldWhy + '写真は撮れています。\n' + (st.status ? '区分はこのままでよいですか？' : '区分が選ばれていません。');
-  $('stInfo').replaceChildren();
-  if (day) showHeads();
+  $('stForm').hidden = !day;
+  $('stOther').hidden = $('stList').hidden = day;
   if (day) {
-    for (const [k, v] of [['元請名', st.moto], ['セクター', st.sector], ['フリースペース', st.free], ['区分', st.status]]) {
-      const dt = document.createElement('dt'), dd = document.createElement('dd');
-      dt.textContent = k;
-      dd.textContent = v || '（空欄）';
-      dd.classList.toggle('none', !v);
-      $('stInfo').append(dt, dd);
-    }
+    fill($('hSector'), '選択してください', SECTOR, st.sector);
+    fill($('hMoto'), '選択してください', motoList(), st.moto);
+    for (const [id, k] of HELD) $(id).value = st[k];
+    showPicks();
+  } else {
+    $('stList').replaceChildren(...STATUS.filter(n => n !== st.status).map(n => pick(n, () => answer(n), n, 'sb')));
   }
-  $('stHead').hidden = $('stInfo').hidden = $('stEdit').hidden = !day;
-  $('stYes').textContent = day ? (st.status ? `この内容・「${st.status}」で保存` : 'この内容・区分なしで保存') : st.status ? `「${st.status}」のまま保存` : '区分なしで保存';
-  $('stYes').dataset.s = st.status;
-  $('stOther').textContent = day ? '区分だけ違うときは、正しい区分を押してください。' : '違うときは、正しい区分を押してください。';
-  $('stList').replaceChildren(...STATUS.filter(n => n !== st.status).map(n => {
-    const b = document.createElement('button');
-    b.type = 'button'; b.className = 'sb'; b.textContent = b.dataset.s = n;
-    b.addEventListener('click', () => answer(n));
-    return b;
-  }));
+  yesText();
   $('stDlg').showModal();
   $('stDlg').scrollTop = 0;
+  $('stTitle').focus({preventScroll: true}); // 開いてすぐキーボードが出ないようにする
 }
-// 見出し（基地局名／物件名、基地局管理番号／工事ID）を、その場で切り替える
-function showHeads() {
-  $('stHeads').replaceChildren(...[['fSiteT', 'siteT', 'site'], ['fNoT', 'noT', 'no']].map(([id, t, v]) => {
-    const box = document.createElement('div'), val = document.createElement('span');
-    box.className = 'hd';
-    for (const o of $(id).options) {
-      const b = document.createElement('button'), on = st[t] === o.value;
-      b.type = 'button';
-      b.textContent = (on ? '✓ ' : '') + o.value;
-      b.setAttribute('aria-pressed', on);
-      b.addEventListener('click', () => {
-        if (early() || st[t] === o.value) return;
-        st[t] = o.value;
-        ui();
-        showHeads();
-      });
-      box.append(b);
-    }
-    val.textContent = st[v] || '（空欄）';
-    val.classList.toggle('none', !st[v]);
-    box.append(val);
-    return box;
-  }));
+function yesText() {
+  const n = st.status;
+  $('stYes').textContent = heldWhy === 'day' ? (n ? `この内容・「${n}」で保存` : 'この内容・区分なしで保存') : n ? `「${n}」のまま保存` : '区分なしで保存';
+  $('stYes').dataset.s = n;
 }
+function pick(text, go, status, cls, on) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = (on ? '✓ ' : '') + text;
+  if (cls) b.className = cls;
+  if (status) b.dataset.s = status;
+  if (on !== undefined) b.setAttribute('aria-pressed', on);
+  b.addEventListener('click', go);
+  return b;
+}
+// 内容の確認の中で、見出しと区分を押して切り替える
+function showPicks() {
+  const set = (k, v) => () => { if (early()) return; st[k] = v; ui(); showPicks(); yesText(); };
+  for (const [box, from, k] of [['hSiteT', 'fSiteT', 'siteT'], ['hNoT', 'fNoT', 'noT']]) {
+    $(box).replaceChildren(...[...$(from).options].map(o => pick(o.value, set(k, o.value), '', '', st[k] === o.value)));
+  }
+  $('hSite').setAttribute('aria-label', st.siteT);
+  $('hNo').setAttribute('aria-label', st.noT);
+  $('hStatus').replaceChildren(...STATUS.map(n => pick(n, set('status', n), n, 'sb', st.status === n)));
+}
+const HELD = [['hSite', 'site'], ['hNo', 'no'], ['hSector', 'sector'], ['hMoto', 'moto'], ['hFree', 'free']];
+for (const [id, k] of HELD) $(id).addEventListener('input', e => { st[k] = e.target.value; ui(); });
 const early = () => Date.now() - heldAt < 500; // シャッターの2度押しで答えてしまうのを防ぐ
 function answer(status) {
   if (!held || early()) return;
@@ -706,7 +714,7 @@ function answer(status) {
 }
 $('stYes').addEventListener('click', () => answer(st.status));
 $('stNo').addEventListener('click', () => { if (!early()) $('stDlg').close(); });
-// 「看板の内容を直す」：撮った写真は残したまま編集の画面を開き、閉じたら確認に戻る
+// 撮った写真は残したまま編集の画面を開き、閉じたら確認に戻る
 $('stEdit').addEventListener('click', () => {
   if (!held || early()) return;
   editing = true;
