@@ -57,6 +57,19 @@ button,select,input,textarea{font:inherit;font-size:16px}
 .sb:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
 #stList{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px}
 #stWhy{white-space:pre-line}
+/* 見出しの切り替え：現場によって変わるため、一番目立たせる */
+#stHead{display:grid;gap:8px;padding:10px 12px;border:4px solid var(--acc);border-radius:12px;background:#fff6d6}
+#stHead p{font-weight:700}
+#stHeads{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px 14px}
+.hd{display:grid;grid-template-columns:minmax(max-content,1fr) minmax(0,1fr);gap:6px;align-content:start}
+.hd button{white-space:nowrap;min-height:46px;padding:0 4px;border-radius:10px;border:2px solid #8a938c;background:#fff;color:var(--pink);font-size:15px;font-weight:700;cursor:pointer}
+.hd button[aria-pressed="true"]{background:#1f4a36;border-color:#1f4a36;color:#fff}
+.hd button:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+.hd span{grid-column:1/3;font-weight:700;overflow-wrap:anywhere}
+.hd span.none{color:#b02a2a}
+#stGo{display:flex;flex-wrap:wrap;gap:8px}
+#stEdit{flex:1 1 170px}
+#stYes{flex:2 1 290px}
 #stInfo{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:0;padding:10px 12px;border-radius:8px;background:#fff;border:1px solid var(--line)}
 #stInfo dt{font-size:14px;font-weight:700;color:#5a645c}
 #stInfo dd{margin:0;font-weight:700;overflow-wrap:anywhere;white-space:pre-line}
@@ -140,8 +153,13 @@ header .btn,header #fsBtn{padding:0 7px}
 @media(orientation:landscape) and (max-height:600px){
 #pvDlg{width:min(860px,94vw)}
 #stDlg{width:min(720px,94vw)}
-#stDlg .db{gap:8px;padding:10px 16px 14px}
-#stInfo{grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);padding:6px 10px}
+#stDlg .dh{padding:5px 16px}
+#stDlg .db{gap:7px;padding:7px 16px 12px}
+#stInfo{grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);padding:4px 10px;gap:2px 12px}
+#stHead{padding:6px 10px;gap:4px}
+#stHead br{display:none}
+.hd{gap:2px 6px}
+.hd span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #stInfo dd{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #stDlg .sb{min-height:46px}
 #stDlg .sb.big{min-height:50px}
@@ -215,9 +233,9 @@ header .btn,header #fsBtn{padding:0 7px}
   <div class="dh"><h2 id="stTitle"></h2><button class="btn" id="stNo" type="button">撮り直す</button></div>
   <div class="db">
     <p id="stWhy"></p>
+    <div id="stHead"><p>見出しは、この現場に合っていますか？<br>違うときは、正しい方を押してください。</p><div id="stHeads"></div></div>
     <dl id="stInfo"></dl>
-    <button class="btn" id="stEdit" type="button">看板の内容を直す</button>
-    <button class="sb big" id="stYes" type="button"></button>
+    <div id="stGo"><button class="btn" id="stEdit" type="button">看板の内容を直す</button><button class="sb big" id="stYes" type="button"></button></div>
     <p class="note" id="stOther"></p>
     <div id="stList"></div>
   </div>
@@ -627,11 +645,12 @@ function showAsk() {
   const day = heldWhy === 'day';
   $('stTitle').textContent = day ? '看板の内容の確認' : '区分の確認';
   $('stWhy').textContent = day
-    ? '日付が変わりました。写真は撮れています。\n前の現場の内容のままになっていないか、確かめてください。'
+    ? '日付が変わりました（写真は撮れています）。看板の内容を確かめてください。'
     : heldWhy + '写真は撮れています。\n' + (st.status ? '区分はこのままでよいですか？' : '区分が選ばれていません。');
   $('stInfo').replaceChildren();
+  if (day) showHeads();
   if (day) {
-    for (const [k, v] of [[st.siteT, st.site], [st.noT, st.no], ['元請名', st.moto], ['セクター', st.sector], ['フリースペース', st.free], ['区分', st.status]]) {
+    for (const [k, v] of [['元請名', st.moto], ['セクター', st.sector], ['フリースペース', st.free], ['区分', st.status]]) {
       const dt = document.createElement('dt'), dd = document.createElement('dd');
       dt.textContent = k;
       dd.textContent = v || '（空欄）';
@@ -639,7 +658,7 @@ function showAsk() {
       $('stInfo').append(dt, dd);
     }
   }
-  $('stInfo').hidden = $('stEdit').hidden = !day;
+  $('stHead').hidden = $('stInfo').hidden = $('stEdit').hidden = !day;
   $('stYes').textContent = day ? (st.status ? `この内容・「${st.status}」で保存` : 'この内容・区分なしで保存') : st.status ? `「${st.status}」のまま保存` : '区分なしで保存';
   $('stYes').dataset.s = st.status;
   $('stOther').textContent = day ? '区分だけ違うときは、正しい区分を押してください。' : '違うときは、正しい区分を押してください。';
@@ -651,6 +670,30 @@ function showAsk() {
   }));
   $('stDlg').showModal();
   $('stDlg').scrollTop = 0;
+}
+// 見出し（基地局名／物件名、基地局管理番号／工事ID）を、その場で切り替える
+function showHeads() {
+  $('stHeads').replaceChildren(...[['fSiteT', 'siteT', 'site'], ['fNoT', 'noT', 'no']].map(([id, t, v]) => {
+    const box = document.createElement('div'), val = document.createElement('span');
+    box.className = 'hd';
+    for (const o of $(id).options) {
+      const b = document.createElement('button'), on = st[t] === o.value;
+      b.type = 'button';
+      b.textContent = (on ? '✓ ' : '') + o.value;
+      b.setAttribute('aria-pressed', on);
+      b.addEventListener('click', () => {
+        if (early() || st[t] === o.value) return;
+        st[t] = o.value;
+        ui();
+        showHeads();
+      });
+      box.append(b);
+    }
+    val.textContent = st[v] || '（空欄）';
+    val.classList.toggle('none', !st[v]);
+    box.append(val);
+    return box;
+  }));
 }
 const early = () => Date.now() - heldAt < 500; // シャッターの2度押しで答えてしまうのを防ぐ
 function answer(status) {
