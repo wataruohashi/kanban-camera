@@ -58,6 +58,19 @@ button,select,input,textarea{font:inherit;font-size:16px}
 #stList{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px}
 #stWhy{white-space:pre-line}
 #stTitle{outline:0}
+/* ログイン：使ってよい人か確かめるまで、カメラ全体を覆う */
+#gate{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;border:0;border-radius:0;padding:16px;overflow:auto;background:var(--bg);color:var(--ink)}
+#gate[open]{display:flex}
+#gForm{display:grid;gap:10px;width:min(360px,100%);margin:auto}
+#gForm h2{font-size:24px;text-align:center}
+#gText{white-space:pre-line;text-align:center;color:#cfd6cf}
+#gIn{display:grid;gap:4px}
+#gIn label{font-weight:700}
+#gIn input{width:100%;min-height:48px;margin-bottom:6px;padding:0 12px;border:1px solid #ffffff66;border-radius:10px;background:#fff;color:#1a1f1c;font-size:18px}
+#gNote{color:#ffb4a8;font-weight:700;text-align:center}
+#gNote:empty{display:none}
+#gForm .btn{min-height:52px}
+@media(max-height:480px) and (min-width:560px){#gForm{width:min(600px,100%)}#gIn{grid-template-columns:1fr 1fr;gap:4px 14px}#gIn label{grid-row:1}#gIn input{margin:0}}
 /* 見出しの切り替え：現場によって変わるため、一番目立たせる */
 #stHead{display:grid;gap:8px;padding:10px 12px;border:4px solid var(--acc);border-radius:12px;background:#fff6d6}
 #stHead p{font-weight:700}
@@ -234,6 +247,7 @@ header .btn,header #fsBtn{padding:0 7px}
     <label class="f"><span>操作ボタンの位置</span><select id="fLeft"><option value="">右側（右利き用）</option><option value="1">左側（左利き用）</option></select></label>
     <div class="acts"><button class="btn" id="pickBtn" type="button">保存済みの写真に看板を入れる</button></div>
     <p class="note" id="setNote" role="status">入力した内容は、次に開いたときも残ります。保存先はこのスマホの中だけです。</p>
+    <p class="note" id="whoNote"></p>
     <p class="note" id="offNote">圏外で開く準備：まだです。電波のある場所で開いてください。</p>
   </div>
 </dialog>
@@ -273,6 +287,22 @@ header .btn,header #fsBtn{padding:0 7px}
   </div>
 </dialog>
 
+<dialog id="gate" aria-labelledby="gTitle">
+  <form id="gForm">
+    <h2 id="gTitle">看板カメラ</h2>
+    <p id="gText"></p>
+    <div id="gIn">
+      <label for="gId">ログインID</label>
+      <input id="gId" type="text" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <label for="gPw">パスワード</label>
+      <input id="gPw" type="text" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false">
+    </div>
+    <p id="gNote" role="alert"></p>
+    <button class="btn pri" id="gGo" type="submit"></button>
+    <button class="btn" id="gAgain" type="button" hidden>もう一度確かめる</button>
+    <button class="btn" id="gStock" type="button" hidden></button>
+  </form>
+</dialog>
 <dialog id="askDlg">
   <div class="dh"><h2>保存の確認</h2></div>
   <div class="db">
@@ -329,15 +359,16 @@ const $ = id => document.getElementById(id);
 const KEY = 'kanban-camera-v2';
 const STATUS = ['検収', '施工前', '施工中', '施工後', '撤去品'];
 const SECTOR = ['セクター１', 'セクター２', 'セクター３', 'セクターA', 'セクターB', 'セクターC'];
-const MOTO = [
-  '（株）メディアテック一心',
-  'サンワコムシスエンジニアリング（株）',
-  'ＮＤＳ（株）',
-  '（株）ＪＴＥ',
-  'ＪＲ西日本電気システム（株）',
-  'パナソニック マーケティング ジャパン（株）',
-  '明成通信（株）'
-];
+// 使ってよい人の確認。名簿と元請名は公開ページに置かず、ログインした人にだけ会社の名簿（Google）から渡す
+const API = 'https://script.google.com/macros/s/AKfycbzuRxME2FQosrDaMtR4iGXqSj9BeWZgmI-7drL5Fj5ykVU-rTm4YVCuhyujFjjzGW_pYA/exec';
+const USER = 'kanban-camera-user', DAYS = 7; // DAYS：電波がなくても使える日数
+let user = null; // {token, name, at：最後に確認できた時刻, motos, stop：止められたか}
+try { user = JSON.parse(localStorage.getItem(USER)); } catch (e) {}
+const keepUser = () => { try { localStorage.setItem(USER, JSON.stringify(user)); } catch (e) {} };
+// 時計を戻して使い続けられないよう、最後の確認より1日以上前の時刻も期限切れとして扱う
+const inTime = () => { const d = (Date.now() - user.at) / 864e5; return d > -1 && d < DAYS; };
+const allowed = () => !!(user && user.token && !user.stop && inTime());
+let MOTO = (user && user.motos) || [];
 const motoList = () => [...MOTO, ...st.motos.filter(n => !MOTO.includes(n))]; // st.motos は各スマホで追加した分
 let st = {siteT: '基地局名', noT: '基地局管理番号', site: '', sector: '', no: '', moto: '', status: '', free: '', corner: 3, size: 1, motos: [], shot: 'both', left: false, tap: false, hold: false}; // hold：Android で、撮ってもすぐ保存せずアプリの中に残すか
 try {
@@ -588,6 +619,7 @@ function frontUi() {
 }
 $('frontBtn').addEventListener('click', () => { front = !front; lens = 0; lenses = []; startCam(); });
 async function startCam() {
+  if (!allowed()) return;
   frontUi();
   const run = ++camRun;
   showMsg('カメラを起動しています…', false);
@@ -666,6 +698,7 @@ function whyAsk() {
 }
 let held = null, heldAt = 0, heldWhy = '', editing = false; // held：確認の答えを待っている写真
 function take(canvas) {
+  if (!allowed()) { gate(); return; }
   const why = whyAsk();
   if (!why) { finish(canvas); return; }
   held = canvas;
@@ -943,6 +976,7 @@ const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform ==
 let toastT = 0;
 function toast(t) {
   $('toast').textContent = t;
+  if ($('gate').open) $('gNote').textContent = t;
   $('toast').classList.add('on');
   clearTimeout(toastT);
   toastT = setTimeout(() => $('toast').classList.remove('on'), 1800);
@@ -1374,10 +1408,89 @@ if (navigator.serviceWorker) {
   navigator.serviceWorker.ready.then(() => { $('offNote').textContent = '圏外で開く準備：できています。'; });
 }
 
+// ログインと、使ってよい人かの確認
+async function call(q, again = true) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 12000); // まれに返事が止まるため、待ちすぎずに1回だけやり直す
+  try { return await (await fetch(API, {method: 'POST', body: JSON.stringify(q), credentials: 'omit', signal: c.signal})).json(); }
+  catch (e) { if (again && navigator.onLine) return call(q, false); return {ok: false, code: 'net', error: '確認できませんでした。電波のある場所で、もう一度ためしてください'}; }
+  finally { clearTimeout(t); }
+}
+function gate(text = '') {
+  const late = !!(user && user.token && !user.stop); // 止められたのではなく、7日間確認できていないだけ
+  $('gText').textContent = text || (late ? `${DAYS}日間、確認ができていません。\n電波のある場所で「もう一度確かめる」を押してください。`
+    : user && user.stop ? 'このスマホでは使えなくなりました。\n使うときは、もう一度ログインしてください。' : '会社から受け取った\nログインIDとパスワードを入れてください。');
+  $('gIn').hidden = $('gGo').hidden = late;
+  $('gAgain').hidden = !late;
+  $('gGo').textContent = 'ログイン';
+  if ($('gate').open) return;
+  camRun++; // 起動の途中のカメラも止める
+  if (vid.srcObject) { vid.srcObject.getTracks().forEach(t => t.stop()); vid.srcObject = null; }
+  $('gNote').textContent = '';
+  $('gate').showModal();
+}
+function enter(r) {
+  const first = $('gate').open;
+  user = {token: r.token, name: r.name, at: Date.now(), motos: r.motos || []};
+  keepUser();
+  MOTO = user.motos;
+  $('whoNote').textContent = `${user.name} さんで使用中`;
+  if (!first) return;
+  $('gate').close();
+  $('gPw').value = '';
+  ui();
+  startCam();
+}
+let checkedAt = 0, checking = false;
+async function check() {
+  if (!user || !user.token || checking) return;
+  checking = true;
+  checkedAt = Date.now();
+  const token = user.token, r = await call({op: 'check', token});
+  checking = false;
+  if (token !== user.token) return; // 確かめている間に、ログインし直したとき
+  if (r.ok) enter(r);
+  else if (r.code === 'stop') { user = {...user, stop: true, motos: []}; keepUser(); gate(); }
+  else if (!allowed()) { gate(); if (!user.stop) $('gNote').textContent = r.error; } // 電波や会社側の不具合では、期限まで止めない
+}
+$('gForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  if ($('gGo').disabled || $('gIn').hidden) return;
+  const id = $('gId').value.trim(), pw = $('gPw').value.trim();
+  if (!id || !pw) { $('gNote').textContent = 'ログインIDとパスワードを入れてください'; return; }
+  $('gGo').disabled = true;
+  $('gGo').textContent = '確かめています…';
+  $('gNote').textContent = '';
+  const r = await call({op: 'login', id, pw});
+  $('gGo').disabled = false;
+  $('gGo').textContent = 'ログイン';
+  if (r.ok) enter(r); else $('gNote').textContent = r.error;
+});
+$('gAgain').addEventListener('click', async () => {
+  $('gAgain').disabled = true;
+  $('gAgain').textContent = '確かめています…';
+  $('gNote').textContent = '';
+  await check();
+  $('gAgain').disabled = false;
+  $('gAgain').textContent = 'もう一度確かめる';
+});
+// Android の「戻る」などで閉じても、確認できるまでは開いたままにする
+$('gate').addEventListener('cancel', e => e.preventDefault());
+$('gate').addEventListener('close', () => { if (!allowed()) gate(); });
+// 使えなくなったあとも、未保存の写真だけは保存できるようにする
+const gStock = () => { const a = $('gStock'), b = $('stockBtn'); a.hidden = b.hidden; a.disabled = b.disabled; a.textContent = b.textContent; };
+new MutationObserver(gStock).observe($('stockBtn'), {attributes: true, childList: true});
+gStock();
+$('gStock').addEventListener('click', () => $('stockBtn').click());
+const recheck = () => { if (!document.hidden && Date.now() - checkedAt > 10 * 60000) { check(); if (user && !allowed()) gate(); } };
+document.addEventListener('visibilitychange', recheck);
+window.addEventListener('online', check);
+setInterval(recheck, 10 * 60000);
+
 setTurn();
 ui();
 setZoom(1);
-startCam();
+if (allowed()) { $('whoNote').textContent = `${user.name} さんで使用中`; startCam(); } else gate();
+check();
 }
 </script>
 </body>
