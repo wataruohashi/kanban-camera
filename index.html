@@ -243,6 +243,7 @@ header .btn,header #fsBtn{padding:0 7px}
     <div class="add"><input id="motoNew" aria-label="追加する元請名" placeholder="一覧に追加する元請名" autocomplete="off"><button class="btn" id="motoAdd" type="button">追加</button></div>
     <div class="acts"><button class="btn" id="motoDel" type="button">追加した元請名を削除</button></div>
     <label class="f"><span>1回の撮影で保存する写真</span><select id="fShot"><option value="on">看板あり</option><option value="both">看板ありとなし（2枚）</option><option value="off">看板なし</option></select></label>
+    <label class="f"><span>写真のサイズ</span><select id="fLight"><option value="1">1280×960（小さい・メール向き）</option><option value="">1920×1440（大きい・きれい）</option></select><small class="note">1枚の容量は、1280×960なら約0.3MBまでです。1920×1440は1MBを超えることがあります。</small></label>
     <label class="f" id="holdBox" hidden><span>写真の保存のしかた</span><select id="fHold"><option value="">撮ったらすぐ保存</option><option value="1">確認してからまとめて保存</option></select><small class="note">「確認してから」にすると、撮った写真はまずアプリの中に残ります。不要な写真を削除してから「未保存 ○枚　保存する」を押してください。押すまで、スマホには保存されません。</small></label>
     <label class="f"><span>操作ボタンの位置</span><select id="fLeft"><option value="">右側（右利き用）</option><option value="1">左側（左利き用）</option></select></label>
     <div class="acts"><button class="btn" id="pickBtn" type="button">保存済みの写真に看板を入れる</button></div>
@@ -370,7 +371,7 @@ const inTime = () => { const d = (Date.now() - user.at) / 864e5; return d > -1 &
 const allowed = () => !!(user && user.token && !user.stop && inTime());
 let MOTO = (user && user.motos) || [];
 const motoList = () => [...MOTO, ...st.motos.filter(n => !MOTO.includes(n))]; // st.motos は各スマホで追加した分
-let st = {siteT: '基地局名', noT: '基地局管理番号', site: '', sector: '', no: '', moto: '', status: '', free: '', corner: 3, size: 1, motos: [], shot: 'both', left: false, tap: false, hold: false}; // hold：Android で、撮ってもすぐ保存せずアプリの中に残すか
+let st = {siteT: '基地局名', noT: '基地局管理番号', site: '', sector: '', no: '', moto: '', status: '', free: '', corner: 3, size: 1, motos: [], shot: 'both', left: false, tap: false, hold: false, light: true}; // hold：Android で、撮ってもすぐ保存せずアプリの中に残すか
 try {
   const s = JSON.parse(localStorage.getItem(KEY));
   if (s) st = {...st, ...(s.both === false ? {shot: 'on'} : {}), ...s}; // both は三択にする前の設定
@@ -663,20 +664,35 @@ async function startCam() {
   }
 }
 
-const toJpeg = c => new Promise(r => c.toBlob(r, 'image/jpeg', .92));
-// 写真の名前：日付8桁_基地局名_区分_セクター_フリースペース_連番。空の項目は詰める。連番は同じ名前ごとに001から数える
+// 写真のサイズ。st.light：1280×960（メールで送りやすいよう、1枚およそ300KBまでに抑える）、それ以外は1920×1440。
+// 4対3でない写真は、形を変えずに同じ画素数まで縮める
+const CAP = 300 * 1024;
+const shrink = (w, h, max = 4096) => Math.min(1, max / Math.max(w, h), Math.sqrt((st.light ? 1280 * 960 : 1920 * 1440) / (w * h)));
+const blobOf = (c, q) => new Promise(r => c.toBlob(r, 'image/jpeg', q));
+// 細かい模様の多い写真は容量が増えるため、収まるまで画質を少しずつ下げる。終わるまで c に描き足さないこと
+async function toJpeg(c) {
+  if (!st.light) return blobOf(c, .92);
+  let b = null;
+  for (const q of [.85, .78, .7, .62, .55]) { b = await blobOf(c, q); if (!b || b.size <= CAP) break; }
+  return b;
+}
+// 写真の名前：撮影した年月日時分秒（14桁）_基地局名_セクター_フリースペース_看板あり（または看板なし）。空の項目は詰める。
+// 同じ名前になるとき（同じ秒に2枚撮った、看板を訂正した）は、最後に _2、_3 と付ける
 const SEQ = 'kanban-camera-seq';
 const clean = (t, n) => Array.from(t.replace(/[\\/:*?"<>|\u0000-\u001f\s]+/g, '-').replace(/^-|-$/g, '')).slice(0, n).join('');
 let seqMem = {};
-function photoName(b = st, a = dateParts()) {
-  const head = [a[0] + String(a[1]).padStart(2, '0') + String(a[2]).padStart(2, '0'), clean(b.site, 20), b.status, b.sector, clean(b.free, 30)].filter(Boolean).join('_') + '_';
+const two = n => String(n).padStart(2, '0');
+const clock = d => two(d.getHours()) + two(d.getMinutes()) + two(d.getSeconds());
+// b：看板の内容（date と time は撮影したとき。time が分からない写真は日付だけ）、on：看板があるか、from：何番目から数えるか
+function photoName(b, on, from = 1) {
+  const a = b.date, head = [a[0] + two(a[1]) + two(a[2]) + (b.time || ''), clean(b.site, 20), b.sector, clean(b.free, 30), on ? '看板あり' : '看板なし'].filter(Boolean).join('_');
   try { seqMem = JSON.parse(localStorage.getItem(SEQ)) || seqMem; } catch (e) {}
-  const n = (seqMem[head] || 0) + 1;
+  const n = Math.max(from, (seqMem[head] || 0) + 1);
   delete seqMem[head];
   seqMem[head] = n;
   seqMem = Object.fromEntries(Object.entries(seqMem).slice(-500));
   try { localStorage.setItem(SEQ, JSON.stringify(seqMem)); } catch (e) {}
-  return head + String(n).padStart(3, '0');
+  return {name: head + (n > 1 ? '_' + n : ''), n};
 }
 
 // 看板を描く前の写真（看板なし）と、描いた後の写真（看板あり）を作る
@@ -699,6 +715,7 @@ function whyAsk() {
 let held = null, heldAt = 0, heldWhy = '', editing = false; // held：確認の答えを待っている写真
 function take(canvas) {
   if (!allowed()) { gate(); return; }
+  canvas.at = new Date(Date.now());
   const why = whyAsk();
   if (!why) { finish(canvas); return; }
   held = canvas;
@@ -779,15 +796,16 @@ $('stDlg').addEventListener('close', () => { if (held && !editing) { held = null
 async function finish(canvas) {
   st.last = nowMark();
   save();
-  const base = photoName();
   const want = st.shot;
-  const data = boardNow();
-  const raw = toJpeg(canvas);
-  if (want !== 'off') drawBoard(canvas.getContext('2d'), canvas.width, canvas.height);
+  const d = canvas.at; // シャッターを押したとき。確認の画面に答えるまで時間があいても、撮った時刻のままにする
+  const data = {...boardNow(dateSel ? dateParts() : [d.getFullYear(), d.getMonth() + 1, d.getDate()]), time: clock(d)};
+  const raw = await toJpeg(canvas);
+  if (want !== 'off') drawBoard(canvas.getContext('2d'), canvas.width, canvas.height, data);
   const [b, p, v, r] = await Promise.all([want === 'off' ? null : toJpeg(canvas), want === 'on' ? null : raw, small(canvas), raw]);
   if ((want !== 'off' && !b) || (want !== 'on' && !p)) { toast('保存できませんでした。もう一度撮ってください'); return; }
-  setShots([[b, base], [p, base + '_看板なし']].filter(x => x[0]));
-  remember({name: shots.map(s => s.file.name).join('、'), ...(r ? {raw: newId(), data} : {}), ...(want === 'off' ? {plain: true} : {})}, v || b || p, r);
+  const on = b && photoName(data, true), off = p && photoName(data, false), ver = Math.max(on ? on.n : 1, off ? off.n : 1);
+  setShots([[b, on && on.name], [p, off && off.name]].filter(x => x[0]));
+  remember({name: shots.map(s => s.file.name).join('、'), ...(ver > 1 ? {ver} : {}), ...(r ? {raw: newId(), data} : {}), ...(want === 'off' ? {plain: true} : {})}, v || b || p, r);
   await deliver('撮影しました（未保存）');
 }
 function setShots(list) {
@@ -942,8 +960,11 @@ $('shut').addEventListener('click', () => {
   const {vw, vh, rot, w, h} = frame();
   if (!vw) { $('fileIn').click(); return; }
   const c = document.createElement('canvas');
-  c.width = w; c.height = h;
+  const z = shrink(w, h);
+  c.width = Math.round(w * z); c.height = Math.round(h * z);
   const ctx = c.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.scale(c.width / w, c.height / h);
   const k = crop(), sw = vw / k, sh = vh / k;
   if (rot && front) { ctx.translate(w, 0); ctx.rotate(Math.PI / 2); } else if (rot) { ctx.translate(0, h); ctx.rotate(-Math.PI / 2); }
   ctx.drawImage(vid, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, vw, vh);
@@ -959,9 +980,10 @@ $('fileIn').addEventListener('change', e => {
   const img = new Image();
   img.onload = () => {
     const c = document.createElement('canvas');
-    const k = Math.min(1, 4096 / Math.max(img.naturalWidth, img.naturalHeight)); // 大きすぎる写真は処理できないことがあるため縮める
+    const k = shrink(img.naturalWidth, img.naturalHeight); // 本体のカメラの写真は大きいため、選んだサイズに縮める
     c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
     const ctx = c.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(img, 0, 0, c.width, c.height);
     URL.revokeObjectURL(img.src);
     take(c);
@@ -1108,9 +1130,11 @@ async function toCanvas(blob, max) {
   img.src = URL.createObjectURL(blob);
   try {
     await img.decode();
-    const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+    const k = shrink(img.naturalWidth, img.naturalHeight, max), c = document.createElement('canvas');
     c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
-    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, c.width, c.height);
     return c;
   } finally { URL.revokeObjectURL(img.src); }
 }
@@ -1133,7 +1157,7 @@ function openBoard(items, add) {
   const d = items[0].data, n = items.length, withOld = (list, v) => v && !list.includes(v) ? [...list, v] : list;
   $('xTitle').textContent = add ? '看板を入れる' : '看板を訂正';
   $('xLead').textContent = add
-    ? (n > 1 ? `選んだ${n}枚すべてに、同じ内容の看板を入れます（日付は写真ごと）。` : '') + '元の写真はそのまま残り、看板を入れた写真を別に保存します。名前の最後に「_2」が付きます。看板のない写真に使ってください。'
+    ? (n > 1 ? `選んだ${n}枚すべてに、同じ内容の看板を入れます（日付は写真ごと）。` : '') + '元の写真はそのまま残り、看板を入れた写真を別に保存します。名前の最後は「看板あり」になります。看板のない写真に使ってください。'
     : '選び間違いや書き間違いを直すときに使います。元の写真はそのまま残り、直した写真を別に保存します。名前の最後に「_' + (items[0].ver + 1) + '」が付きます。';
   $('fixYes').textContent = add ? (n > 1 ? `${n}枚に看板を入れて保存` : '看板を入れて保存') : '訂正した写真を保存';
   fill($('xStatus'), '選択してください', withOld(STATUS, d.status), d.status);
@@ -1165,7 +1189,7 @@ $('pvFix').addEventListener('click', () => {
     await albumJob;
     const buf = await inAlbum('readonly', s => s.get(e.raw), RAW);
     return buf ? new Blob([buf], {type: 'image/jpeg'}) : null;
-  }, name: e.name.split('、')[0], data: e.data, ver: e.ver || (e.from ? 2 : 1)}], !!e.plain);
+  }, name: e.name.split('、')[0], data: e.data.time || e.from ? e.data : {...e.data, time: clock(new Date(parseInt(e.raw, 10)))}, ver: e.ver || (e.from ? 2 : 1)}], !!e.plain);
 });
 $('fixNo').addEventListener('click', () => $('fixDlg').close());
 $('fixYes').addEventListener('click', async () => {
@@ -1186,8 +1210,9 @@ $('fixYes').addEventListener('click', async () => {
       drawBoard(c.getContext('2d'), c.width, c.height, x.data);
       const [b, v] = await Promise.all([toJpeg(c), small(c)]);
       if (!b) throw 0;
-      setShots([[b, photoName(x.data, x.data.date) + '_' + (x.ver + 1)]]);
-      remember({name: shots[0].file.name, raw: newId(), data: x.data, from: x.name, ver: x.ver + 1}, v || b, raw || src);
+      const made = photoName(x.data, true, add ? 1 : x.ver + 1);
+      setShots([[b, made.name]]);
+      remember({name: shots[0].file.name, raw: newId(), data: x.data, from: x.name, ver: made.n}, v || b, raw || src);
       await deliver('写真を作りました（未保存）');
       await albumJob;
       done++;
@@ -1203,12 +1228,14 @@ $('fixYes').addEventListener('click', async () => {
 // 保存済みの写真を選んで看板を入れる。撮影日は、写真の名前→写真に記録された日時の順に探す
 const goodDay = (y, m, d) => y > 1999 && m > 0 && m < 13 && d > 0 && d < 32 ? [y, m, d] : null;
 async function shotDay(f) {
-  const n = f.name.match(/(?:^|\D)(20\d\d)(\d\d)(\d\d)(?=\D|$)/);
-  if (n && goodDay(+n[1], +n[2], +n[3])) return goodDay(+n[1], +n[2], +n[3]);
+  const n = f.name.match(/(?:^|\D)(20\d\d)(\d\d)(\d\d)([0-2]\d[0-5]\d[0-5]\d)?(?=\D|$)/);
+  const named = n && !/^PXL_/.test(f.name) ? goodDay(+n[1], +n[2], +n[3]) : null; // Pixel のカメラの名前は日本時間ではないため使わない
+  if (named && n[4]) return {date: named, time: n[4]};
   const t = new TextDecoder('latin1').decode(await f.slice(0, 262144).arrayBuffer());
   const all = [...t.matchAll(/(20\d\d):(\d\d):(\d\d) \d\d:\d\d:\d\d/g)].map(v => v[0]).sort(); // 一番古いものが撮影日時
-  const e = all.length && all[0].match(/\d+/g).map(Number);
-  return e ? goodDay(e[0], e[1], e[2]) : null;
+  const e = all.length && all[0].match(/\d+/g), day = e ? goodDay(+e[0], +e[1], +e[2]) : null;
+  if (named && String(named) !== String(day)) return {date: named};
+  return day ? {date: day, time: e.slice(3).join('')} : {date: null};
 }
 if (ANDROID) $('pickIn').accept = 'image/*,application/octet-stream'; // 画像だけにすると、写真の名前が分からない選択画面になるため
 $('pickBtn').addEventListener('click', () => { note(''); $('pickIn').click(); });
@@ -1222,7 +1249,8 @@ $('pickIn').addEventListener('change', async e => {
   const status = same(STATUS), sector = same(SECTOR);
   const items = [];
   for (const f of files) {
-    const data = boardNow(await shotDay(f).catch(() => null));
+    const when = await shotDay(f).catch(() => ({date: null}));
+    const data = {...boardNow(when.date), time: when.time || ''};
     if (status) data.status = status;
     if (sector) data.sector = sector;
     items.push({blob: async () => f, name: f.name, data, ver: 1});
@@ -1336,6 +1364,7 @@ $('tapBtn').addEventListener('click', () => { st.tap = !st.tap; ui(false); toast
 $('fLeft').addEventListener('change', e => { st.left = !!e.target.value; ui(false); });
 $('holdBox').hidden = !ANDROID;
 $('fHold').addEventListener('change', e => { st.hold = !!e.target.value; ui(false); });
+$('fLight').addEventListener('change', e => { st.light = !!e.target.value; ui(false); });
 $('fShot').addEventListener('change', e => { st.shot = e.target.value; ui(false); });
 
 // 全画面：アドレスバーとメニューを隠す。ホーム画面のアイコンから開いたときは最初から隠れている
@@ -1395,6 +1424,7 @@ function ui(all = true) {
     $('fSite').value = st.site;
     $('fNo').value = st.no;
     $('fShot').value = st.shot;
+    $('fLight').value = st.light ? '1' : '';
     $('fHold').value = st.hold ? '1' : '';
     $('fLeft').value = st.left ? '1' : '';
   }
