@@ -1089,10 +1089,37 @@ async function saveAll() {
   $('stockBtn').disabled = false;
   inTurn(loadStock).catch(() => {});
 }
-function ask(ids, where) {
+// 答えを待っている写真は、アプリを閉じても覚えておき、次に開いたときに聞き直す（押せずに閉じて、2回保存してしまうのを防ぐ）
+const ASK = 'kanban-camera-ask';
+function ask(ids, where, again = false) {
   asking = ids;
-  $('askText').textContent = `${ids.length}枚を${where}保存できましたか？` + (stockIds.length > ids.length ? `（残りの${stockIds.length - ids.length}枚は、このあと続けて保存できます）` : '');
-  $('askDlg').showModal();
+  try { localStorage.setItem(ASK, JSON.stringify({ids, where})); } catch (e) {}
+  $('askText').textContent = (again ? `前回、${ids.length}枚を${where}送りました。保存できましたか？` : `${ids.length}枚を${where}保存できましたか？`)
+    + (stockIds.length > ids.length ? `（残りの${stockIds.length - ids.length}枚は、このあと続けて保存できます）` : '');
+  showAsk2();
+}
+// iPhone は、共有の画面が閉じた直後に出すと押せない画面になることがあるため、少し待ってから出す。
+// アプリに戻ってきたときも出し直す
+let askT = 0;
+function showAsk2() {
+  clearTimeout(askT);
+  askT = setTimeout(() => {
+    if (document.hidden || !asking.length) return;
+    if ($('askDlg').open) $('askDlg').close();
+    $('askDlg').showModal();
+  }, 600);
+}
+const askAgain = () => { if ($('askDlg').open && !document.hidden) showAsk2(); };
+document.addEventListener('visibilitychange', askAgain);
+window.addEventListener('pageshow', askAgain);
+window.addEventListener('focus', askAgain);
+const askDone = () => { asking = []; clearTimeout(askT); try { localStorage.removeItem(ASK); } catch (e) {} $('askDlg').close(); };
+async function askLeft() {
+  let v = null;
+  try { v = JSON.parse(localStorage.getItem(ASK)); } catch (e) {}
+  if (!v || !Array.isArray(v.ids)) return;
+  const ids = v.ids.filter(id => stockIds.includes(id));
+  if (ids.length) ask(ids, v.where, true); else askDone();
 }
 $('stockBtn').addEventListener('click', async () => {
   if (!IOS) { if (stockIds.length) saveAll(); return; }
@@ -1107,19 +1134,23 @@ $('stockBtn').addEventListener('click', async () => {
   }
   ask(now.map(b => b.id), '写真アプリに');
 });
-$('askYes').addEventListener('click', () => {
+// 押したのに反応しないことがあるため、指を離したときにも受け付ける（2回動かないよう、最初の1回だけ）
+const onTap = (el, f) => { el.addEventListener('click', f); el.addEventListener('touchend', e => { e.preventDefault(); f(); }); };
+onTap($('askYes'), () => {
   const ids = asking;
-  $('askDlg').close();
+  if (!ids.length) { $('askDlg').close(); return; }
+  askDone();
   inTurn(async () => {
     await inDb('readwrite', s => { ids.forEach(id => s.delete(id)); });
     await loadStock();
   }).catch(() => toast('一覧を更新できませんでした'));
 });
-$('askNo').addEventListener('click', () => $('askDlg').close());
+onTap($('askNo'), askDone);
+$('askDlg').addEventListener('cancel', e => e.preventDefault()); // 答えずに閉じないようにする
 const holding = () => canStock || (ANDROID && st.hold);
 const canStock = IOS && !!window.indexedDB && !!navigator.canShare && navigator.canShare({files: [new File(['x'], 'x.jpg', {type: 'image/jpeg'})]});
 if ((IOS || ANDROID) && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-if (canStock || ANDROID) inTurn(loadStock).catch(() => {});
+if (canStock || ANDROID) inTurn(loadStock).then(askLeft).catch(() => {});
 
 // 撮ったあとの写真に看板を描く。訂正（add が false）と、看板のない写真に入れる（add が true）で同じ画面を使う。
 // 日付は撮影日のまま変えない。元の写真も変えない
