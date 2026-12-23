@@ -59,8 +59,14 @@ button,select,input,textarea{font:inherit;font-size:16px}
 #stWhy{white-space:pre-line}
 #stTitle{outline:0}
 /* ログイン：使ってよい人か確かめるまで、カメラ全体を覆う */
-#gate{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;border:0;border-radius:0;padding:16px;overflow:auto;background:var(--bg);color:var(--ink)}
-#gate[open]{display:flex}
+#gate,#homeDlg{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;border:0;border-radius:0;padding:16px;overflow:auto;background:var(--bg);color:var(--ink)}
+#gate[open],#homeDlg[open]{display:flex}
+#homeBox{display:grid;gap:12px;width:min(440px,100%);margin:auto}
+#homeBox h2{font-size:22px;text-align:center}
+#homeBox .btn{min-height:52px;color:var(--pink)}
+#homeNote{color:#ffb4a8;font-weight:700}
+#homeNote:empty{display:none}
+#stockBtn.many{background:#c62828;color:#fff}
 #gForm{display:grid;gap:10px;width:min(360px,100%);margin:auto}
 #gForm h2{font-size:24px;text-align:center}
 #gText{white-space:pre-line;text-align:center;color:#cfd6cf}
@@ -247,6 +253,7 @@ header .btn,header #fsBtn{padding:0 7px}
     <label class="f" id="holdBox" hidden><span>写真の保存のしかた</span><select id="fHold"><option value="">撮ったらすぐ保存</option><option value="1">確認してからまとめて保存</option></select><small class="note">「確認してから」にすると、撮った写真はまずアプリの中に残ります。不要な写真を削除してから「未保存 ○枚　保存する」を押してください。押すまで、スマホには保存されません。</small></label>
     <label class="f"><span>操作ボタンの位置</span><select id="fLeft"><option value="">右側（右利き用）</option><option value="1">左側（左利き用）</option></select></label>
     <div class="acts"><button class="btn" id="pickBtn" type="button">保存済みの写真に看板を入れる</button></div>
+    <div class="acts"><button class="btn inst" type="button" hidden>ホーム画面にアイコンを置く</button></div>
     <p class="note" id="setNote" role="status">入力した内容は、次に開いたときも残ります。保存先はこのスマホの中だけです。</p>
     <p class="note" id="whoNote"></p>
     <p class="note" id="offNote">圏外で開く準備：まだです。電波のある場所で開いてください。</p>
@@ -302,6 +309,7 @@ header .btn,header #fsBtn{padding:0 7px}
     <button class="btn pri" id="gGo" type="submit"></button>
     <button class="btn" id="gAgain" type="button" hidden>もう一度確かめる</button>
     <button class="btn" id="gStock" type="button" hidden></button>
+    <button class="btn inst" type="button" hidden>ホーム画面にアイコンを置く</button>
   </form>
 </dialog>
 <dialog id="askDlg">
@@ -313,6 +321,37 @@ header .btn,header #fsBtn{padding:0 7px}
   </div>
 </dialog>
 
+<dialog id="homeDlg" aria-labelledby="homeT">
+  <div id="homeBox">
+    <h2 id="homeT">アイコンから開いてください</h2>
+    <p>この画面のまま撮ると、写真が消えることがあります。iPhoneでは、ホーム画面のアイコンから開いたときだけ撮影できます。</p>
+    <p id="homeStock"></p>
+    <button class="btn pri" id="hStock" type="button" hidden></button>
+    <button class="btn" id="hView" type="button" hidden>この画面で撮った写真を見る</button>
+    <p id="homeNote" role="status"></p>
+    <p id="homeHow"></p>
+    <button class="btn pri" id="hOut" type="button" hidden>Safariなどで開き直す</button>
+  </div>
+</dialog>
+<dialog id="leftDlg">
+  <div class="dh"><h2>保存していない写真があります</h2></div>
+  <div class="db">
+    <p id="leftText"></p>
+    <div class="acts"><button class="btn pri" id="leftGo" type="button">保存する</button><button class="btn" id="leftNo" type="button">あとで</button></div>
+  </div>
+</dialog>
+<dialog id="instDlg">
+  <div class="dh"><h2>ホーム画面にアイコンを置く</h2><button class="btn" id="instNo" type="button">閉じる</button></div>
+  <div class="db">
+    <p id="instText" role="status"></p>
+    <div class="acts"><button class="btn pri" id="instGo" type="button"></button></div>
+    <div id="instHelp">
+      <p><b>ホーム画面に見当たらないとき</b></p>
+      <p>1. 1分ほど待ちます。<br>2. ホーム画面を上に動かして、アプリの一覧で「看板カメラ」を探します。あれば、長押ししてホーム画面へ動かします。<br>3. 動かせないときは、スマホの「設定」→「ホーム画面」で、画面の配置のロックをオフにします。<br>4. 一覧にもないときは、スマホの「設定」→「アプリ」→「Chrome」の権限で「ホーム画面のショートカット」を許可し（項目がある機種だけ）、もう一度やり直します。</p>
+      <p class="note">設定の名前は、機種によって少し違います。</p>
+    </div>
+  </div>
+</dialog>
 <dialog id="wideDlg">
   <div class="dh"><h2>広角で撮る</h2></div>
   <div class="db">
@@ -620,7 +659,7 @@ function frontUi() {
 }
 $('frontBtn').addEventListener('click', () => { front = !front; lens = 0; lenses = []; startCam(); });
 async function startCam() {
-  if (!allowed()) return;
+  if (needHome() || !allowed()) return;
   frontUi();
   const run = ++camRun;
   showMsg('カメラを起動しています…', false);
@@ -714,7 +753,7 @@ function whyAsk() {
 }
 let held = null, heldAt = 0, heldWhy = '', editing = false; // held：確認の答えを待っている写真
 function take(canvas) {
-  if (!allowed()) { gate(); return; }
+  if (needHome() || !allowed()) { gate(); return; }
   canvas.at = new Date(Date.now());
   const why = whyAsk();
   if (!why) { finish(canvas); return; }
@@ -822,7 +861,8 @@ async function deliver(msg) {
         await stock(shots);
       }
       again = false;
-      toast(msg);
+      const n = stockIds.length, many = Math.floor(n / 10) > Math.floor((n - shots.length) / 10); // 10枚たまるごとに知らせる
+      toast(many ? `未保存が${n}枚あります。きりのよい所で保存してください` : msg, many ? 5000 : 1800);
       return;
     } catch (e) {} // アプリの中に残せなかったときは、その場で保存してもらう
   }
@@ -996,12 +1036,13 @@ $('retryBtn').addEventListener('click', startCam);
 // iPhone は写真への自動保存ができないため、共有画面を開いて「画像を保存」を選んでもらう
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 let toastT = 0;
-function toast(t) {
+function toast(t, ms = 1800) {
   $('toast').textContent = t;
   if ($('gate').open) $('gNote').textContent = t;
+  if ($('homeDlg').open) $('homeNote').textContent = t;
   $('toast').classList.add('on');
   clearTimeout(toastT);
-  toastT = setTimeout(() => $('toast').classList.remove('on'), 1800);
+  toastT = setTimeout(() => $('toast').classList.remove('on'), ms);
 }
 async function keep() {
   if (!shots.length) return;
@@ -1044,6 +1085,7 @@ async function inDb(mode, f) {
 async function loadStock() {
   stockIds = await inDb('readonly', s => s.getAllKeys());
   $('stockBtn').hidden = !stockIds.length;
+  $('stockBtn').classList.toggle('many', stockIds.length >= 10);
   $('stockBtn').textContent = `未保存 ${stockIds.length}枚　保存する`;
   batch = batch.filter(b => stockIds.includes(b.id));
   for (const id of stockIds.slice(0, IOS ? batchMax : 0)) {
@@ -1121,6 +1163,19 @@ async function askLeft() {
   const ids = v.ids.filter(id => stockIds.includes(id));
   if (ids.length) ask(ids, v.where, true); else askDone();
 }
+// 未保存の写真が残っているときは、開いたとき（10分以上あけて戻ったときも）に大きく知らせる
+function tellLeft() {
+  if (!stockIds.length || document.hidden || asking.length || held || document.querySelector('dialog[open]')) return;
+  $('leftText').textContent = `${stockIds.length}枚が、まだ${IOS ? '「写真」アプリ' : 'スマホの「Download」フォルダ'}に入っていません。このままにすると、消えることがあります。先に保存してください。`;
+  $('leftDlg').showModal();
+}
+$('leftGo').addEventListener('click', () => { $('leftDlg').close(); $('stockBtn').click(); });
+$('leftNo').addEventListener('click', () => $('leftDlg').close());
+let awayAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) awayAt = Date.now();
+  else if (awayAt && Date.now() - awayAt > 10 * 60000) setTimeout(tellLeft, 800);
+});
 $('stockBtn').addEventListener('click', async () => {
   if (!IOS) { if (stockIds.length) saveAll(); return; }
   const now = batch.slice(0, batchMax);
@@ -1150,7 +1205,7 @@ $('askDlg').addEventListener('cancel', e => e.preventDefault()); // 答えずに
 const holding = () => canStock || (ANDROID && st.hold);
 const canStock = IOS && !!window.indexedDB && !!navigator.canShare && navigator.canShare({files: [new File(['x'], 'x.jpg', {type: 'image/jpeg'})]});
 if ((IOS || ANDROID) && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-if (canStock || ANDROID) inTurn(loadStock).then(askLeft).catch(() => {});
+if (canStock || ANDROID) inTurn(loadStock).then(askLeft).then(tellLeft).catch(() => {});
 
 // 撮ったあとの写真に看板を描く。訂正（add が false）と、看板のない写真に入れる（add が true）で同じ画面を使う。
 // 日付は撮影日のまま変えない。元の写真も変えない
@@ -1463,6 +1518,34 @@ function ui(all = true) {
   layout();
 }
 
+// Android：ホーム画面にアイコンを置く案内。アイコンから開いているときは出さない
+// LINE などのアプリの中の画面では置けないため、Chrome で開き直してもらう
+const INAPP = /; wv\)|\bLine\/|FBAN|FBAV|Instagram/i.test(navigator.userAgent);
+let instAsk = null, instDone = false; // instAsk：Chrome が用意した、置いてよいか聞く画面
+function instUi() {
+  document.querySelectorAll('.inst').forEach(b => { b.hidden = !ANDROID || installed(); });
+  $('instGo').hidden = instDone || (!INAPP && !instAsk);
+  $('instGo').textContent = INAPP ? 'Chromeで開き直す' : 'アイコンを置く';
+  $('instText').textContent = instDone ? '追加しました。ホーム画面に「看板カメラ」のアイコンがあるか見てください。次からは、アイコンから開きます。'
+    : INAPP ? 'いまは、LINEなどのアプリの中で開いています。このままではアイコンを置けません。Chromeで開き直してから、もう一度このボタンを押してください。'
+    : instAsk ? '下のボタンを押し、次に出る画面で「インストール」を押します。'
+    : 'Chromeの右上か右下の「︙」を押し、「ホーム画面に追加」→「インストール」の順に押します。「このアプリはすでにインストールされています」と出るときは、もう入っています。下の手順2で、アプリの一覧から動かしてください。';
+  $('instHelp').hidden = INAPP;
+}
+window.addEventListener('beforeinstallprompt', e => { if (!ANDROID) return; e.preventDefault(); instAsk = e; instDone = false; instUi(); });
+window.addEventListener('appinstalled', () => { instAsk = null; instDone = true; instUi(); });
+document.querySelectorAll('.inst').forEach(b => b.addEventListener('click', () => { instUi(); $('instDlg').showModal(); }));
+$('instNo').addEventListener('click', () => $('instDlg').close());
+$('instGo').addEventListener('click', async () => {
+  if (INAPP) { location.href = `intent://${location.host}${location.pathname}#Intent;scheme=https;package=com.android.chrome;end`; return; }
+  const q = instAsk;
+  if (!q) return;
+  instAsk = null; // 1回しか使えない
+  try { await q.prompt(); await q.userChoice; } catch (e) {}
+  instUi();
+});
+instUi();
+
 // 圏外でも開けるようにする（sw.js）
 if (navigator.serviceWorker) {
   navigator.serviceWorker.register('sw.js', {updateViaCache: 'none'}).catch(() => {});
@@ -1476,7 +1559,33 @@ async function call(q, again = true) {
   catch (e) { if (again && navigator.onLine) return call(q, false); return {ok: false, code: 'net', error: '確認できませんでした。電波のある場所で、もう一度ためしてください'}; }
   finally { clearTimeout(t); }
 }
+// iPhone：Safari などで開いたままだと、写真が消えることがある（しばらく開かないとデータを消される）ため、
+// ホーム画面のアイコンから開いたときだけ撮れるようにする。残っている写真は、この画面からも保存できる
+const needHome = () => IOS && !navigator.standalone && !installed();
+function home() {
+  if ($('homeDlg').open) return;
+  const line = /\bLine\//i.test(navigator.userAgent);
+  $('hOut').hidden = !line;
+  $('homeHow').innerHTML = line ? 'いまはLINEの中で開いています。下のボタンでSafariなどに開き直してから、アイコンを置いてください。'
+    : '<b>アイコンの置き方</b><br>1. 共有ボタン（四角から上向きの矢印）を押します。見当たらないときは「…」の中にあります。<br>2. 下に動かして「<b>ホーム画面に追加</b>」を押します。<br>3. 「<b>ウェブアプリとして開く</b>」が出たら、オンにします。<br>4. 「追加」を押し、ホーム画面の「看板カメラ」から開きます。最初の1回だけ、ログインが必要です。';
+  homeUi();
+  $('homeDlg').showModal();
+}
+function homeUi() {
+  const b = $('stockBtn');
+  $('hStock').hidden = b.hidden; $('hStock').disabled = b.disabled; $('hStock').textContent = b.textContent;
+  $('homeStock').textContent = b.hidden ? '' : '先に、ここに残っている写真を保存してください。アイコンから開いた画面には出てきません。';
+  $('hView').hidden = !album.length || !allowed();
+}
+$('homeDlg').addEventListener('cancel', e => e.preventDefault());
+$('homeDlg').addEventListener('close', () => { if (needHome()) home(); });
+$('hStock').addEventListener('click', () => $('stockBtn').click());
+$('hView').addEventListener('click', openView);
+$('hOut').addEventListener('click', () => { location.href = location.origin + location.pathname + '?openExternalBrowser=1'; });
+new MutationObserver(homeUi).observe($('stockBtn'), {attributes: true, childList: true});
+albumJob.then(homeUi);
 function gate(text = '') {
+  if (needHome()) { home(); return; }
   const late = !!(user && user.token && !user.stop); // 止められたのではなく、7日間確認できていないだけ
   $('gText').textContent = text || (late ? `${DAYS}日間、確認ができていません。\n電波のある場所で「もう一度確かめる」を押してください。`
     : user && user.stop ? 'このスマホでは使えなくなりました。\n使うときは、もう一度ログインしてください。' : '会社から受け取った\nログインIDとパスワードを入れてください。');
@@ -1550,7 +1659,7 @@ setInterval(recheck, 10 * 60000);
 setTurn();
 ui();
 setZoom(1);
-if (allowed()) { $('whoNote').textContent = `${user.name} さんで使用中`; startCam(); } else gate();
+if (allowed() && !needHome()) { $('whoNote').textContent = `${user.name} さんで使用中`; startCam(); } else gate();
 check();
 }
 </script>
